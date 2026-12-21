@@ -1,7 +1,7 @@
 // Haalt de supermarkten voor alle plaatsen uit regios.json op bij OpenStreetMap
 // en schrijft ze naar public/data/winkels.json. Draait in GitHub Actions (zie .github/workflows/winkels.yml).
 // Gebruik: node scripts/winkels-ophalen.ts   (Node 22.18+ voert TypeScript rechtstreeks uit)
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { haalWinkelsLive, type Winkel } from '../src/lib/winkels.ts'
 
 const regios = JSON.parse(readFileSync(new URL('../src/data/regios.json', import.meta.url), 'utf8')) as {
@@ -34,5 +34,6 @@ for (const plaats of plaatsen) {
 }
 if (alle.length === 0) throw new Error('Geen enkele winkel gevonden, bestand niet overschreven')
 
+mkdirSync(new URL('.', uitvoer), { recursive: true })
 writeFileSync(uitvoer, JSON.stringify({ bijgewerkt: new Date().toISOString(), winkels: alle }, null, 2) + '\n')
 console.log(`Geschreven: ${alle.length} winkels`)
