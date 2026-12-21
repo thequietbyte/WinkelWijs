@@ -1,0 +1,131 @@
+{
+  "bijgewerkt": "2026-12-21T15:27:37.763Z",
+  "winkels": [
+    {
+      "id": "node/5258110267",
+      "naam": "Albert Heijn",
+      "keten": "Albert Heijn",
+      "adres": "be-MINE 6, 3582 Beringen",
+      "lat": 51.0678699,
+      "lon": 5.2248938,
+      "plaatsId": "beringen"
+    },
+    {
+      "id": "way/232966033",
+      "naam": "ALDI",
+      "keten": "Aldi",
+      "adres": "Pieter Vanhoudtstraat 84, 3582 Beringen",
+      "lat": 51.0546514,
+      "lon": 5.2731396,
+      "plaatsId": "beringen"
+    },
+    {
+      "id": "way/313528270",
+      "naam": "Colruyt",
+      "keten": "Colruyt",
+      "adres": "Koolmijnlaan 321, 3581 Beringen",
+      "lat": 51.0768341,
+      "lon": 5.2210185,
+      "plaatsId": "beringen"
+    },
+    {
+      "id": "way/262859836",
+      "naam": "Delhaize",
+      "keten": "Delhaize",
+      "adres": "Pieter Vanhoudtstraat 49, 3582 Beringen",
+      "lat": 51.0568007,
+      "lon": 5.2729148,
+      "plaatsId": "beringen"
+    },
+    {
+      "id": "node/6110464103",
+      "naam": "Erpa Supermarkt",
+      "keten": null,
+      "adres": "Koolmijnlaan 269, 3582 Beringen",
+      "lat": 51.0743527,
+      "lon": 5.2203646,
+      "plaatsId": "beringen"
+    },
+    {
+      "id": "node/7449077188",
+      "naam": "Grandi Markt",
+      "keten": null,
+      "adres": "Leysestraat 27, 3581 Beringen",
+      "lat": 51.0785728,
+      "lon": 5.221089,
+      "plaatsId": "beringen"
+    },
+    {
+      "id": "node/13227572852",
+      "naam": "Jumbo Beringen",
+      "keten": "Jumbo",
+      "adres": "Koolmijnlaan 77, 3580 Beringen",
+      "lat": 51.0544877,
+      "lon": 5.2236596,
+      "plaatsId": "beringen"
+    },
+    {
+      "id": "way/232966035",
+      "naam": "Lidl",
+      "keten": "Lidl",
+      "adres": "Albert I-laan 27, 3582 Beringen",
+      "lat": 51.0575008,
+      "lon": 5.2693274,
+      "plaatsId": "beringen"
+    },
+    {
+      "id": "node/4504604493",
+      "naam": "Proxy Delhaize",
+      "keten": "Delhaize",
+      "adres": "Markt 1, 3580 Beringen",
+      "lat": 51.0481396,
+      "lon": 5.2236782,
+      "plaatsId": "beringen"
+    },
+    {
+      "id": "way/315909461",
+      "naam": "Spar",
+      "keten": "Spar",
+      "adres": "Tennisstraat 106, 3582 Beringen",
+      "lat": 51.0652738,
+      "lon": 5.2195381,
+      "plaatsId": "beringen"
+    },
+    {
+      "id": "node/5407080008",
+      "naam": "Lidl",
+      "keten": "Lidl",
+      "adres": "Diestersesteenweg 70, 3583 Beringen",
+      "lat": 51.0369021,
+      "lon": 5.1668838,
+      "plaatsId": "paal"
+    },
+    {
+      "id": "way/514941894",
+      "naam": "Okay",
+      "keten": "Okay",
+      "adres": "Paalsesteenweg 295, 3583 Beringen",
+      "lat": 51.0408568,
+      "lon": 5.1770317,
+      "plaatsId": "paal"
+    },
+    {
+      "id": "node/5390520832",
+      "naam": "Spar",
+      "keten": "Spar",
+      "adres": "Sint-Janstraat 7, 3583 Beringen",
+      "lat": 51.0397182,
+      "lon": 5.1743955,
+      "plaatsId": "paal"
+    },
+    {
+      "id": "node/13764006353",
+      "naam": "Spar",
+      "keten": "Spar",
+      "adres": "Voortstraat 7, 3560 Lummen",
+      "lat": 51.0116432,
+      "lon": 5.2030536,
+      "plaatsId": "paal"
+    }
+  ]
+}
