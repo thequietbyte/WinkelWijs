@@ -15,13 +15,12 @@ npm run build   # productiebuild (PWA)
 Nieuwe plaatsen of provincies toevoegen: `app/src/data/regios.ts`.
 Winkelgegevens komen van OpenStreetMap (Overpass API).
 
-## Online zetten (Cloudflare Pages)
+## Online zetten (Cloudflare)
 
-Koppel deze repo in Cloudflare (Workers & Pages → Create → Pages → Connect to Git) met:
+Elke push naar `main` wordt automatisch gebouwd, getest en gedeployed via GitHub Actions
+(`.github/workflows/deploy.yml`) naar https://winkelwijs.bjorn-swerts.workers.dev/.
 
-- Production branch: `main`
-- Root directory: `app`
-- Build command: `npm run build`
-- Build output directory: `dist`
+Eenmalig nodig in GitHub → Settings → Secrets and variables → Actions:
 
-Elke push naar een branch of PR krijgt dan automatisch een eigen preview-link.
+- `CLOUDFLARE_API_TOKEN`: API-token met de template "Edit Cloudflare Workers"
+- `CLOUDFLARE_ACCOUNT_ID`: te vinden in het Cloudflare-dashboard (Workers & Pages, rechts)
