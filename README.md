@@ -12,8 +12,8 @@ npm test        # tests
 npm run build   # productiebuild (PWA)
 ```
 
-Nieuwe plaatsen of provincies toevoegen: `app/src/data/regios.ts`.
-Winkelgegevens komen van OpenStreetMap (Overpass API).
+Nieuwe plaatsen of provincies toevoegen: `app/src/data/regios.json`.
+Winkelgegevens komen van OpenStreetMap. De GitHub Action "Winkels bijwerken" haalt ze elke week (en na elke wijziging aan `regios.json`) op en bewaart ze in `app/public/data/winkels.json`; de app gebruikt dat bestand en vraagt alleen ontbrekende plaatsen live op.
 
 ## Online zetten (Cloudflare Pages)
 

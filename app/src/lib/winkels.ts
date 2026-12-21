@@ -56,20 +56,66 @@ export function bouwQuery(plaats: Plaats): string {
   return `[out:json][timeout:25];(node["shop"="supermarket"]${rond};way["shop"="supermarket"]${rond};);out center tags;`
 }
 
-const OVERPASS = 'https://overpass-api.de/api/interpreter'
+export const OVERPASS_SERVERS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+]
 
-export async function haalWinkels(plaats: Plaats, signal?: AbortSignal): Promise<Winkel[]> {
-  const antwoord = await fetch(OVERPASS, {
-    method: 'POST',
-    body: new URLSearchParams({ data: bouwQuery(plaats) }),
-    signal,
-  })
-  if (!antwoord.ok) throw new Error(`Winkels ophalen mislukt (${antwoord.status})`)
-  const json = (await antwoord.json()) as { elements: OsmElement[] }
-  return json.elements
-    .map((el) => osmNaarWinkel(el, plaats.id))
-    .filter((w): w is Winkel => w !== null)
-    .sort((a, b) => a.naam.localeCompare(b.naam, 'nl'))
+/** Vraagt de winkels rechtstreeks op bij OpenStreetMap (Overpass), met reserveservers. */
+export async function haalWinkelsLive(
+  plaats: Plaats,
+  signal?: AbortSignal,
+  doeFetch: typeof fetch = fetch,
+): Promise<Winkel[]> {
+  let laatsteFout: unknown = null
+  for (const server of OVERPASS_SERVERS) {
+    try {
+      const antwoord = await doeFetch(server, {
+        method: 'POST',
+        body: new URLSearchParams({ data: bouwQuery(plaats) }),
+        signal,
+      })
+      if (!antwoord.ok) throw new Error(`status ${antwoord.status}`)
+      const json = (await antwoord.json()) as { elements: OsmElement[] }
+      return json.elements
+        .map((el) => osmNaarWinkel(el, plaats.id))
+        .filter((w): w is Winkel => w !== null)
+        .sort((a, b) => a.naam.localeCompare(b.naam, 'nl'))
+    } catch (e) {
+      if (signal?.aborted) throw e
+      laatsteFout = e
+    }
+  }
+  throw new Error(`Winkels ophalen mislukt (${laatsteFout instanceof Error ? laatsteFout.message : 'onbekend'})`)
+}
+
+export interface WinkelBestand {
+  bijgewerkt: string
+  winkels: Winkel[]
+}
+
+/**
+ * Haalt winkels uit het vooraf opgehaalde bestand (/data/winkels.json, bijgewerkt door een GitHub Action).
+ * Alleen voor plaatsen die daar (nog) niet in staan, wordt OpenStreetMap live gevraagd.
+ */
+export async function haalWinkels(
+  plaatsen: Plaats[],
+  signal?: AbortSignal,
+  doeFetch: typeof fetch = fetch,
+): Promise<Winkel[]> {
+  let bestand: WinkelBestand | null = null
+  try {
+    const r = await doeFetch('/data/winkels.json', { signal })
+    if (r.ok) bestand = (await r.json()) as WinkelBestand
+  } catch (e) {
+    if (signal?.aborted) throw e
+  }
+  const gekend = new Set(bestand?.winkels.map((w) => w.plaatsId))
+  const uitBestand = (bestand?.winkels ?? []).filter((w) => plaatsen.some((p) => p.id === w.plaatsId))
+  const ontbrekend = plaatsen.filter((p) => !gekend.has(p.id))
+  const live = await Promise.all(ontbrekend.map((p) => haalWinkelsLive(p, signal, doeFetch)))
+  return ontdubbel([...uitBestand, ...live.flat()]).sort((a, b) => a.naam.localeCompare(b.naam, 'nl'))
 }
 
 /** Voegt winkels uit meerdere plaatsen samen zonder dubbels. */

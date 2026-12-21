@@ -1,0 +1,12 @@
+{
+  "provincies": [
+    {
+      "id": "limburg",
+      "naam": "Limburg",
+      "plaatsen": [
+        { "id": "beringen", "naam": "Beringen", "lat": 51.0486, "lon": 5.2262, "straal": 3500 },
+        { "id": "paal", "naam": "Paal", "lat": 51.0333, "lon": 5.1833, "straal": 3000 }
+      ]
+    }
+  ]
+}

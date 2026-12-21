@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bepaalKeten, bouwQuery, ontdubbel, osmNaarWinkel } from './winkels'
+import { bepaalKeten, bouwQuery, haalWinkels, ontdubbel, osmNaarWinkel } from './winkels'
 import { laad, STANDAARD } from './opslag'
 import { zoekPlaats } from '../data/regios'
 
@@ -27,5 +27,36 @@ describe('winkels', () => {
   })
   it('valt terug op standaard bij kapotte opslag', () => {
     expect(laad({ getItem: () => '{kapot' })).toEqual(STANDAARD)
+  })
+})
+
+describe('haalWinkels', () => {
+  const beringen = zoekPlaats('beringen')!
+  const paal = zoekPlaats('paal')!
+  const winkel = (id: string, plaatsId: string, naam = id) => ({ id, naam, keten: null, adres: '', lat: 0, lon: 0, plaatsId })
+  const antwoord = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+
+  it('gebruikt het vooraf opgehaalde bestand zonder OpenStreetMap te vragen', async () => {
+    const urls: string[] = []
+    const f = (async (u: string) => {
+      urls.push(u)
+      return antwoord({ bijgewerkt: 'x', winkels: [winkel('a', 'beringen'), winkel('b', 'paal')] })
+    }) as typeof fetch
+    const w = await haalWinkels([beringen], undefined, f)
+    expect(w.map((x) => x.id)).toEqual(['a'])
+    expect(urls).toEqual(['/data/winkels.json'])
+  })
+
+  it('vraagt ontbrekende plaatsen live op en probeert een reserveserver', async () => {
+    const urls: string[] = []
+    const f = (async (u: string) => {
+      urls.push(u)
+      if (u === '/data/winkels.json') return antwoord({ bijgewerkt: 'x', winkels: [winkel('a', 'beringen')] })
+      if (u.includes('overpass-api.de')) return antwoord({}, 504)
+      return antwoord({ elements: [{ type: 'node', id: 7, lat: 1, lon: 1, tags: { name: 'Aldi Paal' } }] })
+    }) as typeof fetch
+    const w = await haalWinkels([beringen, paal], undefined, f)
+    expect(w.map((x) => x.id).sort()).toEqual(['a', 'node/7'])
+    expect(urls.filter((u) => u.includes('overpass'))).toHaveLength(2)
   })
 })

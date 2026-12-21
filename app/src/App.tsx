@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { PROVINCIES, zoekPlaats } from './data/regios'
-import { haalWinkels, ontdubbel, type Winkel } from './lib/winkels'
+import { haalWinkels, type Winkel } from './lib/winkels'
 import { bewaar, laad, type Instellingen } from './lib/opslag'
 
 export default function App() {
@@ -21,8 +21,8 @@ export default function App() {
     const ac = new AbortController()
     setBezig(true)
     setFout(null)
-    Promise.all(plaatsen.map((p) => haalWinkels(p, ac.signal)))
-      .then((lijsten) => setWinkels(ontdubbel(lijsten.flat())))
+    haalWinkels(plaatsen, ac.signal)
+      .then(setWinkels)
       .catch((e: unknown) => {
         if (!ac.signal.aborted) setFout(e instanceof Error ? e.message : 'Er ging iets mis')
       })

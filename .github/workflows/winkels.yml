@@ -1,0 +1,43 @@
+name: Winkels bijwerken
+
+# Haalt de supermarkten voor alle plaatsen in app/src/data/regios.json op bij
+# OpenStreetMap en bewaart ze in app/public/data/winkels.json. Cloudflare Pages
+# deployt die commit daarna automatisch.
+on:
+  schedule:
+    - cron: '0 4 * * 1' # elke maandag 05:00 Belgische tijd (winter)
+  push:
+    branches: [main]
+    paths: [app/src/data/regios.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: winkels-bijwerken
+  cancel-in-progress: false
+
+jobs:
+  winkels:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm run winkels
+      - name: Commit als er iets veranderd is
+        run: |
+          git add public/data/winkels.json
+          if git diff --cached --quiet; then
+            echo "Geen wijzigingen"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Winkels bijgewerkt"
+          git push
