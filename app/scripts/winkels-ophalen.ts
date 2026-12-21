@@ -16,7 +16,7 @@ const wacht = (ms: number) => new Promise((r) => setTimeout(r, ms))
 async function metHerkansing(plaats: (typeof plaatsen)[number]): Promise<Winkel[]> {
   for (let poging = 1; ; poging++) {
     try {
-      return await haalWinkelsLive(plaats)
+      return await haalWinkelsLive(plaats, undefined, fetch, { 'User-Agent': 'WinkelWijs-winkels-script/1.0' })
     } catch (e) {
       if (poging >= 5) throw e
       console.log(`${plaats.naam}: poging ${poging} mislukt (${e instanceof Error ? e.message : e}), opnieuw over ${poging * 30}s`)
@@ -30,7 +30,7 @@ for (const plaats of plaatsen) {
   const winkels = await metHerkansing(plaats)
   console.log(`${plaats.naam}: ${winkels.length} winkels`)
   alle.push(...winkels)
-  await wacht(2000) // vriendelijk voor de gratis Overpass-servers
+  await wacht(2000) // Nominatim staat max. 1 verzoek per seconde toe
 }
 if (alle.length === 0) throw new Error('Geen enkele winkel gevonden, bestand niet overschreven')
 

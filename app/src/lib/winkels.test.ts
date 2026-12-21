@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bepaalKeten, bouwQuery, haalWinkels, ontdubbel, osmNaarWinkel } from './winkels'
+import { afstand, bepaalKeten, bouwNominatimUrl, bouwQuery, haalWinkels, nominatimNaarWinkel, ontdubbel, osmNaarWinkel } from './winkels'
 import { laad, STANDAARD } from './opslag'
 import { zoekPlaats } from '../data/regios'
 
@@ -52,11 +52,33 @@ describe('haalWinkels', () => {
     const f = (async (u: string) => {
       urls.push(u)
       if (u === '/data/winkels.json') return antwoord({ bijgewerkt: 'x', winkels: [winkel('a', 'beringen')] })
+      if (u.includes('nominatim')) return antwoord({}, 503)
       if (u.includes('overpass-api.de')) return antwoord({}, 504)
       return antwoord({ elements: [{ type: 'node', id: 7, lat: 1, lon: 1, tags: { name: 'Aldi Paal' } }] })
     }) as typeof fetch
     const w = await haalWinkels([beringen, paal], undefined, f)
     expect(w.map((x) => x.id).sort()).toEqual(['a', 'node/7'])
     expect(urls.filter((u) => u.includes('overpass'))).toHaveLength(2)
+    expect(urls.some((u) => u.includes('nominatim'))).toBe(true)
+  })
+})
+
+describe('nominatim', () => {
+  const beringen = zoekPlaats('beringen')!
+  it('bouwt een begrensde zoekopdracht rond de plaats', () => {
+    const u = new URL(bouwNominatimUrl(beringen))
+    expect(u.searchParams.get('q')).toBe('[supermarket]')
+    expect(u.searchParams.get('bounded')).toBe('1')
+  })
+  it('zet een resultaat om en laat winkels buiten de straal weg', () => {
+    const dichtbij = nominatimNaarWinkel(
+      { osm_type: 'way', osm_id: 5, lat: '51.05', lon: '5.225', name: 'ALDI', address: { road: 'Markt', house_number: '2', postcode: '3580', town: 'Beringen' } },
+      beringen,
+    )
+    expect(dichtbij).toMatchObject({ id: 'way/5', keten: 'Aldi', adres: 'Markt 2, 3580 Beringen' })
+    expect(nominatimNaarWinkel({ osm_type: 'node', osm_id: 6, lat: '51.2', lon: '5.5', name: 'Lidl' }, beringen)).toBeNull()
+  })
+  it('berekent afstanden', () => {
+    expect(Math.round(afstand(51, 5, 51.01, 5) / 100)).toBe(11)
   })
 })
