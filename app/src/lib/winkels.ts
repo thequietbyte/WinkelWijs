@@ -53,7 +53,7 @@ export function osmNaarWinkel(el: OsmElement, plaatsId: string): Winkel | null {
 
 export function bouwQuery(plaats: Plaats): string {
   const rond = `(around:${plaats.straal},${plaats.lat},${plaats.lon})`
-  return `[out:json][timeout:25];(node["shop"="supermarket"]${rond};way["shop"="supermarket"]${rond};);out center tags;`
+  return `[out:json][timeout:60];(node["shop"="supermarket"]${rond};way["shop"="supermarket"]${rond};);out center tags;`
 }
 
 export const OVERPASS_SERVERS = [

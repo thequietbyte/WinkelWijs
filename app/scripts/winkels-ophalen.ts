@@ -10,12 +10,27 @@ const regios = JSON.parse(readFileSync(new URL('../src/data/regios.json', import
 const plaatsen = regios.provincies.flatMap((p) => p.plaatsen)
 const uitvoer = new URL('../public/data/winkels.json', import.meta.url)
 
+const wacht = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** De gratis Overpass-servers zijn soms overbelast (504/429): een paar keer opnieuw proberen. */
+async function metHerkansing(plaats: (typeof plaatsen)[number]): Promise<Winkel[]> {
+  for (let poging = 1; ; poging++) {
+    try {
+      return await haalWinkelsLive(plaats)
+    } catch (e) {
+      if (poging >= 5) throw e
+      console.log(`${plaats.naam}: poging ${poging} mislukt (${e instanceof Error ? e.message : e}), opnieuw over ${poging * 30}s`)
+      await wacht(poging * 30_000)
+    }
+  }
+}
+
 const alle: Winkel[] = []
 for (const plaats of plaatsen) {
-  const winkels = await haalWinkelsLive(plaats)
+  const winkels = await metHerkansing(plaats)
   console.log(`${plaats.naam}: ${winkels.length} winkels`)
   alle.push(...winkels)
-  await new Promise((r) => setTimeout(r, 2000)) // vriendelijk voor de gratis Overpass-servers
+  await wacht(2000) // vriendelijk voor de gratis Overpass-servers
 }
 if (alle.length === 0) throw new Error('Geen enkele winkel gevonden, bestand niet overschreven')
 
