@@ -1,19 +1,17 @@
-name: Deploy naar Cloudflare
+name: Testen en bouwen
 
+# Deploys gebeuren via Cloudflare Pages (Git-koppeling), net als bij Livora.
+# Deze workflow controleert alleen dat tests en build slagen.
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
 
-concurrency:
-  group: cloudflare-deploy
-  cancel-in-progress: true
-
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,10 +26,3 @@ jobs:
       - run: npm ci
       - run: npx vitest run
       - run: npm run build
-      - name: Deploy (wrangler)
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: app
-          command: deploy
