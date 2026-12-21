@@ -1,5 +1,8 @@
-// Gegevensgedreven lijst van provincies en gemeenten.
-// Een nieuwe plaats toevoegen = één object toevoegen, geen andere code aanpassen.
+// Gegevensgedreven lijst van provincies en plaatsen staat in regios.json.
+// Een nieuwe plaats toevoegen = één object toevoegen in dat bestand.
+// De GitHub Action "Winkels bijwerken" haalt daarna automatisch de winkels op.
+import data from './regios.json'
+
 export interface Plaats {
   id: string
   naam: string
@@ -15,16 +18,7 @@ export interface Provincie {
   plaatsen: Plaats[]
 }
 
-export const PROVINCIES: Provincie[] = [
-  {
-    id: 'limburg',
-    naam: 'Limburg',
-    plaatsen: [
-      { id: 'beringen', naam: 'Beringen', lat: 51.0486, lon: 5.2262, straal: 3500 },
-      { id: 'paal', naam: 'Paal', lat: 51.0333, lon: 5.1833, straal: 3000 },
-    ],
-  },
-]
+export const PROVINCIES: Provincie[] = data.provincies
 
 export const ALLE_PLAATSEN: Plaats[] = PROVINCIES.flatMap((p) => p.plaatsen)
 
