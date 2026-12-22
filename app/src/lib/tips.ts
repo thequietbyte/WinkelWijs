@@ -131,6 +131,22 @@ const ONGEZOUTEN = stam('ongezouten')
 /** Zulke woorden alleen maken twee producten nog niet gelijk: ongezouten boter is geen ongezouten noot. */
 const ZEGT_WEINIG = new Set([...SOORTEN, GEZOUTEN, ONGEZOUTEN, 'mini', 'high', 'extra', 'premium', 'verse', 'natuur', 'naturel', 'ultra', 'nutrition', 'classic', 'fijne'].map(stam))
 
+/** Smaken: een vanillewafel is geen chocoladewafel. Staat een smaak maar aan één kant, dan is het een ander product. */
+const SMAKEN: [string, RegExp][] = [
+  // Hazelnootpasta is altijd met chocolade, ook als dat er niet bij staat.
+  ['chocolade', /choc|cacao|hazelnootpasta/], ['vanille', /vanil/], ['aardbei', /aardbei|strawberry/], ['framboos', /frambo|fram\.|raspberry/],
+  ['banaan', /bana?an/], ['citroen', /citro|lemon/], ['limoen', /limoen|\blime\b/], ['sinaas', /sinaas|orange/], ['appel', /(?<!aard)appel(?!sien)|\bapple/],
+  ['kers', /\bkers|cherry/], ['perzik', /perzik|peach/], ['mango', /mango/], ['ananas', /ananas|pineapple/], ['karamel', /[ck]aramel/], ['hazelnoot', /hazeln|noisette/],
+  ['kokos', /[ck]o[ck]os|coconut/], ['munt', /\bmunt|\bmint/], ['honing', /honing|honey/], ['kaneel', /kaneel/], ['speculoos', /specul/],
+  ['gember', /gember|ginger/], ['paprika', /paprika/], ['knoflook', /knoflook|\blook\b/], ['bosvruchten', /bosvr|rode vr/], ['pompelmoes', /pompelmoes|grapefruit/],
+]
+const smaken = (naam: string) => {
+  const n = plat(naam)
+  return SMAKEN.filter(([, re]) => re.test(n)).map(([smaak]) => smaak).join()
+}
+/** Bij schoonmaak en verzorging is een geur geen reden om iets niet voor te stellen. */
+const SMAAKLOOS = new Set<string | null>(['huis', 'lichaam'])
+
 /** Grove indeling, zodat lippenbalsem met colasmaak geen vervanger wordt voor cola. */
 const KLASSEN: [string, RegExp][] = [
   ['dier', /dier|hond|kat/],
@@ -148,6 +164,7 @@ interface Kandidaat {
   woorden: string[]
   groep: string[]
   klasse: string | null
+  smaken: string
 }
 
 /** 0 tot 1: hoe goed twee artikelnamen op elkaar lijken. Woorden die nergens anders voorkomen tellen niet mee. */
@@ -199,6 +216,7 @@ export function maakCatalogus(lijsten: Prijslijst[]): Catalogus {
         woorden: zegtIets(zonderMerk) ? zonderMerk : [...new Set([...merk, ...eigen])],
         groep: woorden(p.groep.split('/').join(' ')),
         klasse: klasse(p.groep),
+        smaken: smaken(`${p.merk} ${p.naam}`),
       }
       c.aantal++
       opNaam.set(artikelSleutel(`${p.merk}${p.naam}`), k)
@@ -255,7 +273,7 @@ export function laatsteAankopen(bonnen: Bon[], catalogus: Catalogus): Aankoop[] 
 
 /** Prijzen op oudere bonnen zijn intussen vaak gestegen, dus die stellen we niet meer voor. */
 const BON_GELDIG_DAGEN = 60
-const DREMPEL = 0.5
+const DREMPEL = 0.65
 /** Zo goed moet de naam passen om van hetzelfde artikel te spreken. */
 const DREMPEL_ZELFDE = 0.78
 /** De Nederlandse lijst heeft geen categorieën om vergissingen tegen te houden. */
@@ -292,7 +310,7 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
         id: `bon:${a.sleutel}`, keten: a.keten, merk: '', naam: a.naam, inhoud: '', groep: '',
         prijs: rond(a.per.prijs * (leesInhoud(a.naam)?.hoeveel ?? 1)), per: a.per, bonDatum: a.datum,
       },
-      merk: [], woorden: woorden(a.naam), groep: [], klasse: null,
+      merk: [], woorden: woorden(a.naam), groep: [], klasse: null, smaken: smaken(a.naam),
     }))
   const gewicht = (w: string) => {
     const n = c.opWoord.get(w)?.length ?? 0
@@ -321,8 +339,10 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
     const merk = woorden(merkNaam)
     // Van een lang merk ("DUYVIS CRAC-A-NUT") zeggen de latere woorden vaak wat het is.
     const zonderMerk = eigen.filter((w) => w !== merk[0] && (merk.length > 2 || !merk.includes(w)))
-    const gezocht = [...new Set([...(zegtIets(zonderMerk) ? zonderMerk : eigen), ...soortVanMerk(c.perMerk.get(merkNaam) ?? [], zonderMerk)])]
+    const metSoort = [...new Set([...zonderMerk, ...soortVanMerk(c.perMerk.get(merkNaam) ?? [], zonderMerk)])]
+    const gezocht = zegtIets(metSoort) ? metSoort : eigen
     const eigenKlasse = aankoop.product ? klasse(aankoop.product.groep) : null
+    const eigenSmaken = smaken(aankoop.naam)
     const zelfdeNaam = artikelSleutel(aankoop.naam)
 
     const mogelijk = new Set(vanBonnen)
@@ -341,6 +361,7 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
       if (!ketens.includes(a.keten) || a.per.maat !== aankoop.per.maat || a.per.prijs >= aankoop.per.prijs * (1 - MIN_VERSCHIL)) continue
       if (a.id === aankoop.product?.id || a.id === `bon:${aankoop.sleutel}` || ((a.bonDatum || hint) && a.keten === aankoop.keten)) continue
       if (eigenKlasse && k.klasse && eigenKlasse !== k.klasse) continue
+      if (k.smaken !== eigenSmaken && !SMAAKLOOS.has(k.klasse)) continue
       // Binnen één prijslijst zijn de categorieën goed te vergelijken.
       if (aankoop.product?.groep && a.keten === aankoop.keten && a.groep && a.groep !== aankoop.product.groep) continue
       if (afgewezen.has(optieSleutel(aankoop, a))) continue

@@ -31,6 +31,7 @@ export function leesTegels(html: string, groep: string): Product[] {
     const prijs = Number(veld('tag-current-price-amount').replace(',', '.'))
     const per = /^per (.+?) ?= ?(\d+(?:[.,]\d+)?)$/.exec(veld('tag-base-price'))
     const maat = per ? MATEN[per[1]] : undefined
+    const foto = /scene7\.com\/is\/image\/aldinord\/([^?"\s]+)/.exec(tegel)?.[1]
     if (!naam || !pad || !(prijs > 0) || !per || !maat) continue
     producten.push({
       id: pad,
@@ -40,6 +41,7 @@ export function leesTegels(html: string, groep: string): Product[] {
       prijs,
       inhoud: veld('tag-sales-unit'),
       per: { prijs: Number(per[2].replace(',', '.')), maat },
+      ...(foto && { foto }),
     })
   }
   return producten
