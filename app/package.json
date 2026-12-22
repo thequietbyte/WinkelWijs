@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "winkels": "node scripts/winkels-ophalen.ts",
+    "aldi": "node scripts/aldi-ophalen.ts",
     "ocr": "node scripts/ocr-kopieren.mjs",
     "predev": "npm run ocr",
     "prebuild": "npm run ocr"

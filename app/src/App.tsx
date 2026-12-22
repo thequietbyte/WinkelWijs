@@ -196,7 +196,7 @@ export default function App() {
     )
   } else if (scherm === 'besparen') {
     tab = 'besparen'
-    inhoud = <Besparen />
+    inhoud = <Besparen bonnen={bonnen} metAldi={winkels.some((w) => w.keten === 'Aldi' && eigenIds.includes(w.id))} />
   } else if (scherm === 'winkels') {
     tab = 'winkels'
     inhoud = <MijnWinkels instellingen={instellingen} winkels={winkels} bezig={bezig} fout={fout} />
