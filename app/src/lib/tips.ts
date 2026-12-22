@@ -299,11 +299,20 @@ function soortVanMerk(producten: Kandidaat[], eigen: string[]): string[] {
   return [...uit]
 }
 
-/** Zoekt hetzelfde artikel goedkoper elders en een goedkopere vervanger in de winkels van `ketens`. `afgewezen` bevat sleutels van `optieSleutel`. */
-export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], afgewezen: ReadonlySet<string>, vandaag: string): Tip[] {
+/** Hoe we zoeken als de catalogus uit promoties bestaat in plaats van volledige prijslijsten. */
+export interface PromoZoeker {
+  /** Van deze promoties kennen we de korting niet: enkel goed om te melden bij het artikel zelf. */
+  zonderKorting: (a: Aanbod) => boolean
+}
+
+/**
+ * Zoekt hetzelfde artikel goedkoper elders en een goedkopere vervanger in de winkels van `ketens`. `afgewezen` bevat sleutels van `optieSleutel`.
+ * Met `promo` telt ook hetzelfde artikel in de winkel waar je het al koopt mee, want daar is het nu in promotie.
+ */
+export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], afgewezen: ReadonlySet<string>, vandaag: string, promo?: PromoZoeker): Tip[] {
   const grens = new Date(Date.parse(vandaag) - BON_GELDIG_DAGEN * 86_400_000).toISOString().slice(0, 10)
   // Winkels zonder prijslijst kennen we alleen van recente eigen bonnen.
-  const vanBonnen = aankopen
+  const vanBonnen = (promo ? [] : aankopen)
     .filter((a) => !c.lijsten.has(a.keten) && a.datum >= grens)
     .map((a): Kandidaat => ({
       aanbod: {
@@ -314,7 +323,8 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
     }))
   const gewicht = (w: string) => {
     const n = c.opWoord.get(w)?.length ?? 0
-    return n === 0 && !kent(w) ? 0 : Math.log(1 + (c.aantal + 1) / (1 + n)) * (ZEGT_WEINIG.has(w) ? 0.3 : 1)
+    // In een korte lijst promoties zegt een onbekend woord wel iets: dit is waarschijnlijk een ander product.
+    return n === 0 && !promo && !kent(w) ? 0 : Math.log(1 + (c.aantal + 1) / (1 + n)) * (ZEGT_WEINIG.has(w) ? 0.3 : 1)
   }
   const alleWoorden = [...c.opWoord.keys()]
   const verwant = new Map<string, string[]>()
@@ -355,9 +365,21 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
     const maatVerschil = (a: Aanbod) => Math.abs(Math.log(a.prijs / a.per.prijs / eigenMaat))
     const zelfde = new Map<string, Gevonden[]>()
     const ander = new Map<string, Gevonden[]>()
+    /** hetzelfde artikel, in promotie in de winkel waar je het koopt */
+    const hier: Gevonden[] = []
     for (const k of mogelijk) {
       const a = k.aanbod
       const hint = isHint(a)
+      if (promo && a.keten === aankoop.keten && ketens.includes(a.keten) && !afgewezen.has(optieSleutel(aankoop, a))) {
+        const past = aankoop.product
+          ? a.id === aankoop.product.id
+          : k.smaken === eigenSmaken && (merk.length === 0 || k.merk.length === 0 || k.merk.join() === merk.join()) && gelijkenis(gezocht, k.woorden, k.groep, gewicht) >= DREMPEL_ZELFDE
+        if (past) {
+          hier.push({ k, score: 1 })
+          continue
+        }
+      }
+      if (promo?.zonderKorting(a)) continue
       if (!ketens.includes(a.keten) || a.per.maat !== aankoop.per.maat || a.per.prijs >= aankoop.per.prijs * (1 - MIN_VERSCHIL)) continue
       if (a.id === aankoop.product?.id || a.id === `bon:${aankoop.sleutel}` || ((a.bonDatum || hint) && a.keten === aankoop.keten)) continue
       if (eigenKlasse && k.klasse && eigenKlasse !== k.klasse) continue
@@ -396,6 +418,7 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
     const opVoordeel = (a: Optie, b: Optie) => (b.minder ?? 0) - (a.minder ?? 0)
 
     const opties = elders.filter(isWinst).sort(opVoordeel)
+    if (hier.length > 0) opties.unshift({ ...optie(true, hier, goedkoopst), soort: 'zelfde' })
     const vervanger = vervangers.filter(isWinst).sort(opVoordeel)[0]
     if (vervanger) opties.push(vervanger)
     // Een Nederlandse prijs telt alleen als hint: bij een groot verschil, en als we van die winkel niets beters weten.

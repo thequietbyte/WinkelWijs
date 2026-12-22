@@ -11,10 +11,11 @@
     "test": "vitest run",
     "winkels": "node scripts/winkels-ophalen.ts",
     "prijzen": "node scripts/prijzen-ophalen.ts",
+    "promos": "node scripts/promos-ophalen.ts",
     "ocr": "node scripts/ocr-kopieren.mjs",
     "predev": "npm run ocr",
     "prebuild": "npm run ocr",
-    "android": "npm run ocr && tsc -b && vite build --mode android && node scripts/android-uitpakken.mjs && cap sync android"
+    "android": "npm run ocr && tsc -b && vite build --mode android && vite build --config vite.wacht.config.ts && node scripts/android-uitpakken.mjs && cap sync android"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",

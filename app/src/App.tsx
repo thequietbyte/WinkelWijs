@@ -4,6 +4,7 @@ import { kiesWinkel, ontleedBon, type TekstRegel } from './lib/bonlezer'
 import { bewaarBonnen, laadBonnen, maandVan, vandaag, type Bon, type BonRegel, type BonWinkel } from './lib/bonnen'
 import { conceptVanBon, conceptVanLezing, leegConcept, type Concept } from './lib/concept'
 import { bewaar, laad, zonderPlaatsen, type Instellingen } from './lib/opslag'
+import { usePromos } from './lib/usePromos'
 import { adres, ga, useRoute } from './lib/route'
 import { zetBezig } from './lib/vernieuwen'
 import { haalWinkels, type Winkel } from './lib/winkels'
@@ -14,6 +15,7 @@ import { Controle } from './schermen/Controle'
 import { KiesWinkels } from './schermen/KiesWinkels'
 import { MijnWinkels } from './schermen/MijnWinkels'
 import { Plaatsen } from './schermen/Plaatsen'
+import { Promos } from './schermen/Promos'
 import { Scannen } from './schermen/Scannen'
 import { Uitgaven } from './schermen/Uitgaven'
 import { WinkelBonnen } from './schermen/WinkelBonnen'
@@ -75,6 +77,9 @@ export default function App() {
     [winkels, eigenIds],
   )
 
+  const nu = vandaag()
+  const promos = usePromos(bonnen, eigenKetens, nu)
+
   const winkelScherm = (knop: string, klaar: () => void, terug: () => void) => (
     <KiesWinkels
       winkels={winkels}
@@ -99,8 +104,6 @@ export default function App() {
   if (instellingen.hoofdWinkelId === null) {
     return winkelScherm('Klaar', () => ga(adres('uitgaven'), true), () => wijzig({ plaatsIds: [] }))
   }
-
-  const nu = vandaag()
 
   /** Geeft false (en toont een melding) als het toestel niets meer kan bewaren. */
   const zetBonnen = (nieuw: Bon[]): boolean => {
@@ -202,6 +205,10 @@ export default function App() {
   } else if (scherm === 'besparen') {
     tab = 'besparen'
     inhoud = <Besparen bonnen={bonnen} ketens={eigenKetens} vandaag={nu} />
+  } else if (scherm === 'promos') {
+    tab = 'promos'
+    const buurt = [...new Set(winkels.flatMap((w) => w.keten ?? []))].filter((k) => !eigenKetens.includes(k))
+    inhoud = <Promos staat={promos} ketens={eigenKetens} buurt={buurt} vandaag={nu} heeftBonnen={bonnen.length > 0} />
   } else if (scherm === 'winkels') {
     tab = 'winkels'
     inhoud = <MijnWinkels instellingen={instellingen} winkels={winkels} bezig={bezig} fout={fout} />
@@ -229,7 +236,7 @@ export default function App() {
   return (
     <div className="metmenu">
       {inhoud}
-      <Menu actief={tab} />
+      <Menu actief={tab} promos={promos.tips?.length ?? 0} />
     </div>
   )
 }

@@ -41,7 +41,7 @@ export default defineConfig(({ mode }) => ({
             options: { cacheName: 'bonlezer-2' },
           },
           {
-            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/data\/(winkels|prijzen-[a-z]+)\.json$/.test(url.pathname),
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/data\/(winkels|promos|prijzen-[a-z]+)\.json$/.test(url.pathname),
             handler: 'NetworkFirst',
             options: { cacheName: 'winkels' },
           },

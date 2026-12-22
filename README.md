@@ -24,6 +24,20 @@ Het scherm Besparen zoekt eerst hetzelfde artikel goedkoper in je andere winkels
 - `npm run dev` en `npm run build` kopiëren de bestanden van Tesseract en pdf.js eerst naar `app/public/ocr` (niet in git).
 - Bonnen staan in `localStorage` van de browser. Ze worden nog niet gedeeld tussen toestellen.
 
+## Promo's
+
+Het scherm Promo's toont promoties op artikelen die op minstens twee bonnen staan. De GitHub Action "Promoties bijwerken" haalt ze elke ochtend op in `app/public/data/promos.json` (`npm run promos`):
+
+| Winkel | Bron | Wat we weten |
+| --- | --- | --- |
+| Aldi | aldi.be/aanbiedingen.html | prijs, korting, periode |
+| Lidl | lidl.be, weekacties | prijs, korting, periode, Lidl Plus |
+| Colruyt | openbare bestanden van colruyt-products-scraper | dat het in promotie is en tot wanneer, niet hoeveel korting |
+
+Delhaize, Carrefour, Okay en Albert Heijn weren scripts; Spar en Jumbo hebben enkel een folder. Voor die winkels toont het scherm een link. In een andere winkel of van een ander merk tonen we een promo alleen als ze goedkoper is dan wat je nu betaalt.
+
+In de Android-app kijkt `PromoControle.java` elke dag rond 9 uur op de achtergrond en geeft een melding bij nieuwe promo's. Het vergelijken gebeurt op het toestel zelf, met dezelfde code (`src/wacht-app.ts`).
+
 ## Android-app
 
 `app/android` is een Android-project rond dezelfde app (Capacitor). Alle schermen en de bonlezer zitten in de APK, dus ze werkt ook zonder internet. Winkels en prijzen haalt ze van winkelwijs.pages.dev; lukt dat niet, dan gebruikt ze de laatst opgehaalde of de meegeleverde kopie.
