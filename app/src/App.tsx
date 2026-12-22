@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { zoekPlaats } from './data/regios'
 import { kiesWinkel, ontleedBon, type TekstRegel } from './lib/bonlezer'
 import { bewaarBonnen, laadBonnen, maandVan, vandaag, type Bon, type BonRegel, type BonWinkel } from './lib/bonnen'
-import { conceptVanBon, conceptVanFoto, leegConcept, type Concept } from './lib/concept'
+import { conceptVanBon, conceptVanLezing, leegConcept, type Concept } from './lib/concept'
 import { bewaar, laad, zonderPlaatsen, type Instellingen } from './lib/opslag'
 import { adres, ga, useRoute } from './lib/route'
 import { haalWinkels, type Winkel } from './lib/winkels'
@@ -48,16 +48,19 @@ function useWinkels(plaatsIds: string[]) {
 export default function App() {
   const [instellingen, setInstellingen] = useState<Instellingen>(() => laad())
   const [bonnen, setBonnen] = useState<Bon[]>(() => laadBonnen())
-  const [concept, setConcept] = useState<Concept | null>(null)
+  /** bonnen die nog nagekeken moeten worden; de eerste staat op het scherm */
+  const [wachtrij, setWachtrij] = useState<Concept[]>([])
+  const [mislukt, setMislukt] = useState<string[]>([])
   const [opslagFout, setOpslagFout] = useState(false)
   const [scherm, deel] = useRoute()
+  const concept = wachtrij.at(0)
   const { winkels, bezig, fout, opnieuw } = useWinkels(instellingen.plaatsIds)
 
   useEffect(() => bewaar(instellingen), [instellingen])
   // Accolades nodig: nieuwe browsers geven een Promise terug en React ziet die als opruimfunctie.
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [scherm, deel])
+  }, [scherm, deel, concept?.id])
 
   const wijzig = (nieuw: Partial<Instellingen>) => setInstellingen((i) => ({ ...i, ...nieuw }))
   const eigenIds = useMemo(
@@ -105,16 +108,30 @@ export default function App() {
     return true
   }
 
-  const controleer = (c: Concept) => {
+  /** Zet bonnen vooraan in de rij, zodat ze meteen op het scherm komen. */
+  const controleer = (nieuw: Concept[], nietGelezen: string[] = []) => {
     setOpslagFout(false)
-    setConcept(c)
+    setMislukt(nietGelezen)
+    // Zelf invullen of aanpassen is af te breken door terug te gaan; alleen gelezen bonnen blijven wachten.
+    setWachtrij((rij) => [...nieuw, ...rij.filter((c) => c.bron === 'gelezen')])
     ga(adres('controle'))
   }
 
-  const opGelezen = (tekst: TekstRegel[]) => {
-    const gelezen = ontleedBon(tekst)
-    const winkel = kiesWinkel(tekst.map((t) => t.tekst).join('\n'), gelezen.keten, winkels, eigenIds)
-    controleer(conceptVanFoto(gelezen, winkel?.id ?? '', nu))
+  /** Haalt de huidige bon uit de rij en gaat naar de volgende, of naar `klaar` als dit de laatste was. */
+  const volgende = (klaar: string) => {
+    setOpslagFout(false)
+    setMislukt([])
+    setWachtrij((rij) => rij.slice(1))
+    if (concept?.bron !== 'gelezen' || wachtrij.length === 1) ga(klaar, true)
+  }
+
+  const opGelezen = (teksten: TekstRegel[][], nietGelezen: string[]) => {
+    const nieuw = teksten.map((tekst) => {
+      const gelezen = ontleedBon(tekst)
+      const winkel = kiesWinkel(tekst.map((t) => t.tekst).join('\n'), gelezen.keten, winkels, eigenIds)
+      return conceptVanLezing(gelezen, winkel?.id ?? '', nu)
+    })
+    controleer(nieuw, nietGelezen)
   }
 
   const bewaarBon = (winkel: BonWinkel, datum: string, regels: BonRegel[]) => {
@@ -123,7 +140,7 @@ export default function App() {
     if (!zetBonnen([...bonnen.filter((b) => b.id !== bon.id), bon])) return
     // Vraag de browser om de bonnen niet op te ruimen als het toestel vol raakt.
     void navigator.storage?.persist?.()
-    ga(adres('bon', bon.id), true)
+    volgende(adres('bon', bon.id))
   }
 
   if (scherm === 'plaatsen') {
@@ -149,11 +166,15 @@ export default function App() {
     const keuzes: BonWinkel[] = winkel && !winkels.some((w) => w.id === winkel.id) ? [winkel, ...eigenEerst] : eigenEerst
     return (
       <Controle
+        key={concept.id}
         concept={concept}
+        bonnen={bonnen}
+        hierna={wachtrij.length - 1}
+        mislukt={mislukt}
         winkels={keuzes}
         vandaag={nu}
         opslagFout={opslagFout}
-        opTerug={() => ga(bron === 'bewaard' && bonId ? adres('bon', bonId) : adres('scan'), true)}
+        opTerug={() => volgende(bron === 'bewaard' && bonId ? adres('bon', bonId) : adres('scan'))}
         opBewaar={bewaarBon}
       />
     )
@@ -166,7 +187,13 @@ export default function App() {
 
   if (scherm === 'scan' || scherm === 'controle') {
     tab = 'scan'
-    inhoud = <Scannen opGelezen={opGelezen} opZelf={() => controleer(leegConcept(instellingen.hoofdWinkelId ?? '', nu))} />
+    inhoud = (
+      <Scannen
+        wachtend={wachtrij.filter((c) => c.bron === 'gelezen').length}
+        opGelezen={opGelezen}
+        opZelf={() => controleer([leegConcept(instellingen.hoofdWinkelId ?? '', nu)])}
+      />
+    )
   } else if (scherm === 'besparen') {
     tab = 'besparen'
     inhoud = <Besparen />
@@ -178,7 +205,7 @@ export default function App() {
       <BonDetail
         key={bon.id}
         bon={bon}
-        opAanpassen={() => controleer(conceptVanBon(bon))}
+        opAanpassen={() => controleer([conceptVanBon(bon)])}
         opVerwijderen={() => {
           const over = bonnen.filter((b) => b.id !== bon.id)
           if (!zetBonnen(over)) return

@@ -1,14 +1,14 @@
 import { maakRegels, type TekstRegel } from './bonlezer'
 
-const MAX_ZIJDE = 2400
+/** Genoeg voor kleine letters, ook bij lange smalle bonnen, en licht genoeg voor een telefoon. */
+export const MAX_PIXELS = 5_000_000
 
 /**
  * Maakt een foto van een bon klaar voor tekstherkenning: verkleinen, grijs maken en
  * schaduwen wegwerken door elk punt te vergelijken met de helderheid rondom.
  */
-async function bereidVoor(bestand: Blob): Promise<HTMLCanvasElement> {
-  const foto = await createImageBitmap(bestand, { imageOrientation: 'from-image' })
-  const schaal = Math.min(1, MAX_ZIJDE / Math.max(foto.width, foto.height))
+function bereidVoor(foto: ImageBitmap | HTMLCanvasElement): HTMLCanvasElement {
+  const schaal = Math.min(1, Math.sqrt(MAX_PIXELS / (foto.width * foto.height)))
   const b = Math.round(foto.width * schaal)
   const h = Math.round(foto.height * schaal)
 
@@ -17,7 +17,6 @@ async function bereidVoor(bestand: Blob): Promise<HTMLCanvasElement> {
   canvas.height = h
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!
   ctx.drawImage(foto, 0, 0, b, h)
-  foto.close()
 
   // Sterk verkleind en weer vergroot = de achtergrond zonder letters.
   const klein = document.createElement('canvas')
@@ -45,9 +44,22 @@ async function bereidVoor(bestand: Blob): Promise<HTMLCanvasElement> {
   return canvas
 }
 
-/** Leest de tekst op een foto. Alles gebeurt op het toestel zelf; de foto wordt niet verstuurd of bewaard. */
 export async function leesFoto(bestand: Blob, opVoortgang: (deel: number) => void): Promise<TekstRegel[]> {
-  const [{ createWorker, OEM, PSM }, beeld] = await Promise.all([import('tesseract.js'), bereidVoor(bestand)])
+  const foto = await createImageBitmap(bestand, { imageOrientation: 'from-image' })
+  try {
+    return await leesBeeld(foto, opVoortgang)
+  } finally {
+    foto.close()
+  }
+}
+
+/** Leest de tekst op een beeld. Alles gebeurt op het toestel zelf; het beeld wordt niet verstuurd of bewaard. */
+export async function leesBeeld(
+  bron: ImageBitmap | HTMLCanvasElement,
+  opVoortgang: (deel: number) => void,
+): Promise<TekstRegel[]> {
+  const beeld = bereidVoor(bron)
+  const { createWorker, OEM, PSM } = await import('tesseract.js')
   const worker = await createWorker('nld', OEM.LSTM_ONLY, {
     workerPath: '/ocr/worker.min.js',
     corePath: '/ocr',

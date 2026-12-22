@@ -43,6 +43,10 @@ export const regelTotaal = (r: Pick<BonRegel, 'aantal' | 'prijs'>) => rond(r.aan
 export const bonTotaal = (b: Pick<Bon, 'regels'>) => rond(b.regels.reduce((s, r) => s + regelTotaal(r), 0))
 export const optellen = (bonnen: Bon[]) => rond(bonnen.reduce((s, b) => s + bonTotaal(b), 0))
 
+/** Zoekt een bewaarde bon met dezelfde winkel, datum en hetzelfde totaal: waarschijnlijk dezelfde bon. */
+export const zoekDubbel = (bonnen: Bon[], b: { id: string | null; winkelId: string; datum: string; totaal: number }) =>
+  bonnen.find((x) => x.id !== b.id && x.winkel.id === b.winkelId && x.datum === b.datum && bonTotaal(x) === b.totaal)
+
 /** JJJJ-MM */
 export const maandVan = (datum: string) => datum.slice(0, 7)
 

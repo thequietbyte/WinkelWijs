@@ -32,7 +32,16 @@ export interface Woord extends TekstRegel {
 
 const mediaan = (n: number[]) => n.toSorted((a, b) => a - b)[Math.floor(n.length / 2)] ?? 0
 
-/** Zet losse woorden op een foto om in rijen tekst, van boven naar onder en van links naar rechts. */
+/** Voegt woorden samen met een spatie, behalve als ze tegen elkaar staan (een pdf knipt woorden soms in stukjes). */
+function plak(rij: Woord[], hoogte: number): string {
+  return rij.reduce((tekst, w, i) => {
+    const vorige = rij[i - 1]
+    if (!vorige) return w.tekst
+    return tekst + (w.x0 - vorige.x1 < hoogte * 0.1 ? '' : ' ') + w.tekst
+  }, '')
+}
+
+/** Zet losse woorden op een foto of pdf om in rijen tekst, van boven naar onder en van links naar rechts. */
 export function maakRegels(woorden: Woord[]): TekstRegel[] {
   const hoogte = mediaan(woorden.map((w) => w.y1 - w.y0))
   const midden = (w: Woord) => (w.y0 + w.y1) / 2
@@ -46,7 +55,7 @@ export function maakRegels(woorden: Woord[]): TekstRegel[] {
   }
   return rijen
     .toSorted((a, b) => midden(a[0]) - midden(b[0]))
-    .map((rij) => ({ tekst: rij.map((w) => w.tekst).join(' '), zekerheid: Math.min(...rij.map((w) => w.zekerheid)) }))
+    .map((rij) => ({ tekst: plak(rij, hoogte), zekerheid: Math.min(...rij.map((w) => w.zekerheid)) }))
 }
 
 const MIN_ZEKERHEID = 70
@@ -94,10 +103,22 @@ function schoneNaam(ruw: string): string {
 const isNaam = (tekst: string) => (tekst.match(/\p{L}/gu)?.length ?? 0) >= 2
 const klopt = (aantal: number, prijs: number, totaal: number) => Math.abs(aantal * prijs - totaal) < 0.021
 
-export function leesDatum(tekst: string, nu = new Date()): string | null {
+const MAANDEN = ['jan', 'feb', 'maa', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec']
+
+/** Alle datums in de tekst als [jaar, maand, dag]: 18/12/2026, 2026-12-18 en 18 december 2026. */
+function* zoekDatums(tekst: string): Generator<[number, number, number]> {
+  for (const m of tekst.matchAll(/(?<!\d)(20\d{2})-(\d{2})-(\d{2})(?!\d)/g)) yield [Number(m[1]), Number(m[2]), Number(m[3])]
   for (const m of tekst.matchAll(/(?<!\d)(\d{1,2})\s?[/.-]\s?(\d{1,2})\s?[/.-]\s?(20\d{2}|\d{2})(?!\d)/g)) {
-    const [dag, maand] = [Number(m[1]), Number(m[2])]
-    const jaar = Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3])
+    yield [Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3]), Number(m[2]), Number(m[1])]
+  }
+  for (const m of tekst.matchAll(/(?<!\d)(\d{1,2})\s+(\p{L}{3,9})\.?\s+(20\d{2})(?!\d)/gu)) {
+    const naam = m[2].toLowerCase().replace(/^mrt/, 'maa')
+    yield [Number(m[3]), MAANDEN.indexOf(naam.slice(0, 3)) + 1, Number(m[1])]
+  }
+}
+
+export function leesDatum(tekst: string, nu = new Date()): string | null {
+  for (const [jaar, maand, dag] of zoekDatums(tekst)) {
     const d = new Date(jaar, maand - 1, dag, 12)
     const bestaat = d.getMonth() === maand - 1 && d.getDate() === dag
     if (bestaat && jaar >= 2015 && d.getTime() <= nu.getTime() + 86_400_000) {

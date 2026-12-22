@@ -18,8 +18,8 @@ Winkelgegevens komen van OpenStreetMap. De GitHub Action "Winkels bijwerken" haa
 ## Hoe de app werkt
 
 - Plaats en winkels worden één keer gevraagd en daarna op het toestel bewaard; aanpassen kan onder "Winkels".
-- Bonnetjes worden op het toestel zelf gelezen met Tesseract (`app/src/lib/ocr.ts`); `app/src/lib/bonlezer.ts` haalt er artikelen, datum, winkel en totaal uit. Foto's worden niet verstuurd of bewaard.
-- `npm run dev` en `npm run build` kopiëren de bestanden van Tesseract eerst naar `app/public/ocr` (niet in git).
+- Foto's van bonnetjes worden op het toestel zelf gelezen met Tesseract (`app/src/lib/ocr.ts`). Pdf's worden gelezen met pdf.js (`app/src/lib/pdf.ts`): zit er tekst in, dan wordt die gebruikt; is het een scan, dan leest Tesseract hem. `app/src/lib/bonlezer.ts` haalt er artikelen, datum, winkel en totaal uit. Bestanden worden niet verstuurd of bewaard.
+- `npm run dev` en `npm run build` kopiëren de bestanden van Tesseract en pdf.js eerst naar `app/public/ocr` (niet in git).
 - Bonnen staan in `localStorage` van de browser. Ze worden nog niet gedeeld tussen toestellen.
 
 ## Online zetten (Cloudflare Pages)

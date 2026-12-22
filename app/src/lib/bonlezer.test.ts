@@ -66,6 +66,12 @@ describe('datum en winkel', () => {
     expect(leesDatum('31/02/2026 en 05-12-26', nu)).toBe('2026-12-05')
     expect(leesDatum('24/12/2027', nu)).toBeNull()
   })
+  it('leest datums zoals digitale kassabonnen ze schrijven', () => {
+    expect(leesDatum('Datum: 2026-12-18 17:42', nu)).toBe('2026-12-18')
+    expect(leesDatum('vrijdag 18 december 2026', nu)).toBe('2026-12-18')
+    expect(leesDatum('3 mrt. 2026', nu)).toBe('2026-03-03')
+    expect(leesDatum('12 stuks 2026', nu)).toBeNull()
+  })
   it('herkent de keten alleen als los woord', () => {
     expect(leesKeten('Welkom bij Albert Heijn')).toBe('Albert Heijn')
     expect(leesKeten('Besparen met uw kaart')).toBeNull()
@@ -89,6 +95,10 @@ describe('maakRegels', () => {
       { tekst: 'Melk 1L 1,05', zekerheid: 40 },
       { tekst: 'Boter 250g 2,39', zekerheid: 90 },
     ])
+  })
+  it('plakt stukjes van hetzelfde woord weer aan elkaar', () => {
+    const woorden = [w('Cho', 0, 100), { ...w('colade', 80, 100), x1: 200 }, w('1,99', 300, 100)]
+    expect(maakRegels(woorden)[0].tekst).toBe('Chocolade 1,99')
   })
   it('kan tegen een foto zonder tekst', () => {
     expect(maakRegels([])).toEqual([])

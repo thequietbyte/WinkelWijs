@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { alsInvoer, euro, leesGetal, rond } from './bedrag'
-import { bewaarBonnen, bonnenPerMaand, bonTotaal, laadBonnen, perWinkel, schuifMaand, vandaag, type Bon } from './bonnen'
+import { bewaarBonnen, bonnenPerMaand, bonTotaal, laadBonnen, perWinkel, schuifMaand, vandaag, zoekDubbel, type Bon } from './bonnen'
 import { zonderPlaatsen } from './opslag'
 
 const colruyt = { id: 'c', naam: 'Colruyt', keten: 'Colruyt', adres: '' }
@@ -54,6 +54,12 @@ describe('overzicht', () => {
   })
   it('rekent gewicht mee', () => {
     expect(bonTotaal({ regels: [{ naam: 'Kip', aantal: 0.845, eenheid: 'kg', prijs: 11.95 }] })).toBe(10.1)
+  })
+  it('herkent een bon die al bewaard is, maar niet zichzelf', () => {
+    const zelfde = { id: null, winkelId: 'c', datum: '2026-12-05', totaal: 12.5 }
+    expect(zoekDubbel(bonnen, zelfde)?.id).toBe('2')
+    expect(zoekDubbel(bonnen, { ...zelfde, id: '2' })).toBeUndefined()
+    expect(zoekDubbel(bonnen, { ...zelfde, totaal: 12.51 })).toBeUndefined()
   })
   it('schuift maanden over de jaargrens', () => {
     expect(schuifMaand('2026-01', -1)).toBe('2025-12')

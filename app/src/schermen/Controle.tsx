@@ -1,11 +1,16 @@
 import { useState } from 'react'
 import { euro } from '../lib/bedrag'
-import { bonTotaal, type BonRegel, type BonWinkel } from '../lib/bonnen'
+import { bonTotaal, zoekDubbel, type Bon, type BonRegel, type BonWinkel } from '../lib/bonnen'
 import { isLeeg, legeRegel, leesRegel, type Concept, type ConceptRegel } from '../lib/concept'
 import { Kruis } from '../onderdelen/Iconen'
 
 interface Props {
   concept: Concept
+  bonnen: Bon[]
+  /** hoeveel gelezen bonnen er na deze nog wachten */
+  hierna: number
+  /** bestanden die niet gelezen konden worden */
+  mislukt: string[]
   winkels: BonWinkel[]
   vandaag: string
   opslagFout: boolean
@@ -13,7 +18,7 @@ interface Props {
   opBewaar: (winkel: BonWinkel, datum: string, regels: BonRegel[]) => void
 }
 
-export function Controle({ concept, winkels, vandaag, opslagFout, opTerug, opBewaar }: Props) {
+export function Controle({ concept, bonnen, hierna, mislukt, winkels, vandaag, opslagFout, opTerug, opBewaar }: Props) {
   const [winkelId, setWinkelId] = useState(concept.winkelId)
   const [datum, setDatum] = useState(concept.datum)
   const [regels, setRegels] = useState(concept.regels)
@@ -31,6 +36,8 @@ export function Controle({ concept, winkels, vandaag, opslagFout, opTerug, opBew
   const winkel = winkels.find((w) => w.id === winkelId)
   const compleet = winkel !== undefined && datum !== '' && datum <= vandaag && goed.length > 0 && goed.length === gelezen.length
 
+  const dubbel = goed.length > 0 && zoekDubbel(bonnen, { id: concept.bonId, winkelId, datum, totaal: som }) !== undefined
+
   const bewaar = () => {
     if (compleet) opBewaar(winkel, datum, goed)
     else setToonFouten(true)
@@ -39,12 +46,18 @@ export function Controle({ concept, winkels, vandaag, opslagFout, opTerug, opBew
   return (
     <div className="stap">
       <main className="inhoud controle">
-        <h1 className="groot">{concept.bron === 'foto' ? 'Klopt dit?' : concept.bron === 'zelf' ? 'Bon invullen' : 'Bon aanpassen'}</h1>
-        {concept.bron === 'foto' && (
+        <h1 className="groot">{concept.bron === 'gelezen' ? 'Klopt dit?' : concept.bron === 'zelf' ? 'Bon invullen' : 'Bon aanpassen'}</h1>
+        {concept.bron === 'gelezen' && (
           <p className="sub">
+            {hierna > 0 && `Hierna nog ${hierna === 1 ? '1 bon' : `${hierna} bonnen`}. `}
             {ingevuld.length > 0 || concept.regels.some((r) => !isLeeg(r))
               ? 'Pas aan wat we fout gelezen hebben.'
-              : 'We vonden geen artikelen op de foto. Vul ze zelf in of maak een nieuwe foto.'}
+              : 'We vonden geen artikelen. Vul ze zelf in of probeer een andere foto of pdf.'}
+          </p>
+        )}
+        {mislukt.length > 0 && (
+          <p className="waarschuwing" role="alert">
+            Niet gelukt om te lezen: {mislukt.join(', ')}.
           </p>
         )}
         <div className="velden">
@@ -123,6 +136,11 @@ export function Controle({ concept, winkels, vandaag, opslagFout, opTerug, opBew
             {klopt ? 'Klopt met het totaal op de bon.' : `Op de bon staat ${euro(totaalOpBon)}. Kijk de prijzen na.`}
           </p>
         )}
+        {dubbel && (
+          <p className="waarschuwing" role="status">
+            Je hebt al een bon van deze winkel met dezelfde datum en hetzelfde totaal. Bewaar hem alleen als het een andere is.
+          </p>
+        )}
         {toonFouten && !compleet && (
           <p className="waarschuwing" role="alert">
             {!winkel
@@ -141,7 +159,7 @@ export function Controle({ concept, winkels, vandaag, opslagFout, opTerug, opBew
         )}
       </main>
       <div className="onderaan">
-        <button type="button" className="knop zacht" onClick={opTerug}>{concept.bron === 'foto' ? 'Opnieuw' : 'Annuleren'}</button>
+        <button type="button" className="knop zacht" onClick={opTerug}>{concept.bron === 'gelezen' ? 'Overslaan' : 'Annuleren'}</button>
         <button type="button" className="knop" onClick={bewaar}>Bon bewaren</button>
       </div>
     </div>

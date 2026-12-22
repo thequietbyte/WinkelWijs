@@ -20,11 +20,11 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
-        // De bonlezer is groot (~7 MB): pas bewaren zodra iemand voor het eerst scant.
-        globIgnores: ['ocr/**'],
+        // De bonlezer is groot (~7 MB): pas bewaren zodra iemand voor het eerst scant of importeert.
+        globIgnores: ['ocr/**', 'assets/pdf*.js'],
         runtimeCaching: [
           {
-            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/ocr/'),
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/(ocr\/|assets\/pdf)/.test(url.pathname),
             handler: 'CacheFirst',
             options: { cacheName: 'bonlezer' },
           },

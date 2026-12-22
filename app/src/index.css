@@ -146,7 +146,8 @@ footer { margin-top: 1.5rem; padding: 0 .5rem; font-size: .875rem; color: var(--
 /* Scannen */
 .scan { display: grid; justify-items: center; gap: .625rem; padding-inline: 1.5rem; }
 .scan .kaart { width: 100%; }
-.bon-illustratie { display: block; height: min(20rem, 40dvh); width: auto; }
+.kaart.wachtend { min-height: 56px; padding: .5rem 1.125rem; background: #fff1b8; }
+.bon-illustratie { display: block; height: min(20rem, 32dvh); width: auto; }
 progress { appearance: none; width: 100%; height: 12px; margin: .5rem 0; border: 0; border-radius: 6px; overflow: hidden; background: var(--groen-tint); }
 progress::-webkit-progress-bar { background: var(--groen-tint); }
 progress::-webkit-progress-value { background: var(--groen); border-radius: 6px; transition: width .3s; }

@@ -14,6 +14,7 @@ export interface ConceptRegel {
 
 /** Een bon die nog nagekeken wordt. */
 export interface Concept {
+  id: number
   /** gevuld als een bewaarde bon aangepast wordt */
   bonId: string | null
   /** winkel van de bewaarde bon; blijft kiesbaar ook als die niet meer in de lijst staat */
@@ -22,7 +23,7 @@ export interface Concept {
   datum: string
   regels: ConceptRegel[]
   totaalOpBon: number | null
-  bron: 'foto' | 'zelf' | 'bewaard'
+  bron: 'gelezen' | 'zelf' | 'bewaard'
 }
 
 let teller = 0
@@ -45,6 +46,7 @@ const naarConcept = (r: BonRegel & { twijfel?: boolean }): ConceptRegel => ({
 })
 
 export const leegConcept = (winkelId: string, datum: string): Concept => ({
+  id: ++teller,
   bonId: null,
   winkel: null,
   winkelId,
@@ -54,14 +56,15 @@ export const leegConcept = (winkelId: string, datum: string): Concept => ({
   bron: 'zelf',
 })
 
-export const conceptVanFoto = (g: GelezenBon, winkelId: string, vandaag: string): Concept => ({
+export const conceptVanLezing = (g: GelezenBon, winkelId: string, vandaag: string): Concept => ({
   ...leegConcept(winkelId, g.datum ?? vandaag),
   regels: g.regels.length > 0 ? g.regels.map(naarConcept) : [legeRegel()],
   totaalOpBon: g.totaal,
-  bron: 'foto',
+  bron: 'gelezen',
 })
 
 export const conceptVanBon = (b: Bon): Concept => ({
+  id: ++teller,
   bonId: b.id,
   winkel: b.winkel,
   winkelId: b.winkel.id,
