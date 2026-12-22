@@ -16,6 +16,7 @@ export function Plaatsen({ gekozen, knop, opKlaar, opAnnuleer }: Props) {
     <div className="stap">
       <Straat />
       <main className="inhoud">
+        <p className="merk"><img src="/favicon.svg" alt="" width="40" height="40" />WinkelWijs</p>
         <h1 className="groot">Waar doe je boodschappen?</h1>
         <p className="sub">Kies één of meer plaatsen. We onthouden je keuze op dit toestel.</p>
         {PROVINCIES.map((prov) => (

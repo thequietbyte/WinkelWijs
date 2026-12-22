@@ -16,7 +16,11 @@ export default defineConfig({
         theme_color: '#0f5b43',
         background_color: '#eef5f0',
         display: 'standalone',
-        icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+        icons: [
+          { src: 'icoon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icoon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icoon-maskeerbaar-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
