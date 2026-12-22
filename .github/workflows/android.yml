@@ -55,3 +55,9 @@ jobs:
         with:
           name: schermen
           path: app/android/proef/uit
+      - name: tijdelijk
+        if: always()
+        run: |
+          sudo apt-get install -y imagemagick >/dev/null
+          montage android/proef/uit/*.png -tile x1 -geometry 360x+6+6 -quality 70 /tmp/m.jpg
+          echo BEGINB64; base64 -w 4000 /tmp/m.jpg; echo EINDB64

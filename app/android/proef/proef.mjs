@@ -10,7 +10,7 @@ const APK = join(HIER, '../app/build/outputs/apk/debug/app-debug.apk')
 mkdirSync(join(HIER, 'uit'), { recursive: true })
 
 const adb = (...a) => execFileSync('adb', a, { maxBuffer: 1e8 })
-const sh = (opdracht) => adb('shell', opdracht).toString().trim()
+const sh = (opdracht) => adb('shell', `(${opdracht}) 2>/dev/null`).toString().trim()
 const wacht = (ms) => new Promise((r) => setTimeout(r, ms))
 async function tot(wat, test, max = 60_000) {
   for (const eind = Date.now() + max; Date.now() < eind; await wacht(500)) {
@@ -18,11 +18,12 @@ async function tot(wat, test, max = 60_000) {
     if (r) return console.log(`✓ ${wat}`), r
   }
   foto('mislukt')
+  console.error('Op het scherm:', voorgrond())
   console.error(sh(`logcat -d | grep -E "Capacitor|chromium|AndroidRuntime" | tail -60`))
   throw new Error(`Mislukt: ${wat}`)
 }
 const foto = (naam) => writeFileSync(join(HIER, 'uit', `${naam}.png`), adb('exec-out', 'screencap', '-p'))
-const voorgrond = () => sh('dumpsys activity activities | grep -m1 -E "topResumedActivity|ResumedActivity"')
+const voorgrond = () => sh('dumpsys activity activities | grep -E "ResumedActivity" | head -1; true')
 
 let ws, nr
 const lopend = new Map()
@@ -93,8 +94,12 @@ console.log((await tekst()).slice(0, 600))
 if (await js(`!!document.querySelector('a[target=_blank]')`)) {
   await klik('a[target=_blank]')
   await tot('winkelpagina opent buiten de app', () => !voorgrond().includes(APP))
-  start()
-  await tot('terug in de app', () => voorgrond().includes(APP))
+  await wacht(3000)
+  await tot('terugknop gaat van de winkelpagina naar de app', async () => {
+    sh('input keyevent BACK')
+    await wacht(1500)
+    return voorgrond().includes(APP)
+  })
 }
 
 await klik('a', 'Scan')
