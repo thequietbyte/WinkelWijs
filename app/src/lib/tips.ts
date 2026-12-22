@@ -33,13 +33,13 @@ export interface Optie {
   aanbod: Aanbod
   /** hetzelfde artikel in een andere winkel (soms in een andere verpakking), of een vervanger: een ander merk of type */
   soort: 'zelfde' | 'verpakking' | 'merk' | 'type'
-  /** negatief als het daar duurder is, null als we het niet zeker weten (Nederlandse prijs) */
+  /** null als we het niet zeker weten (Nederlandse prijs) */
   minder: number | null
 }
 
 export interface Tip {
   aankoop: Aankoop
-  /** eerst hetzelfde artikel in elke andere winkel, ook als het daar duurder is, dan het voordeligste andere merk of type. Een hint staat achteraan in zijn groep. */
+  /** eerst hetzelfde artikel in elke andere winkel waar het goedkoper is, dan het voordeligste andere merk of type. Een hint staat achteraan in zijn groep. */
   opties: Optie[]
 }
 
@@ -281,7 +281,7 @@ function soortVanMerk(producten: Kandidaat[], eigen: string[]): string[] {
   return [...uit]
 }
 
-/** Vergelijkt met hetzelfde artikel elders en zoekt een goedkopere vervanger in de winkels van `ketens`. `afgewezen` bevat sleutels van `optieSleutel`. */
+/** Zoekt hetzelfde artikel goedkoper elders en een goedkopere vervanger in de winkels van `ketens`. `afgewezen` bevat sleutels van `optieSleutel`. */
 export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], afgewezen: ReadonlySet<string>, vandaag: string): Tip[] {
   const grens = new Date(Date.parse(vandaag) - BON_GELDIG_DAGEN * 86_400_000).toISOString().slice(0, 10)
   // Winkels zonder prijslijst kennen we alleen van recente eigen bonnen.
@@ -338,7 +338,7 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
     for (const k of mogelijk) {
       const a = k.aanbod
       const hint = isHint(a)
-      if (!ketens.includes(a.keten) || a.per.maat !== aankoop.per.maat) continue
+      if (!ketens.includes(a.keten) || a.per.maat !== aankoop.per.maat || a.per.prijs >= aankoop.per.prijs * (1 - MIN_VERSCHIL)) continue
       if (a.id === aankoop.product?.id || a.id === `bon:${aankoop.sleutel}` || ((a.bonDatum || hint) && a.keten === aankoop.keten)) continue
       if (eigenKlasse && k.klasse && eigenKlasse !== k.klasse) continue
       // Binnen één prijslijst zijn de categorieën goed te vergelijken.
@@ -356,7 +356,7 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
       if (hint && maatVerschil(a) > Math.LN2) continue
       // Zonder categorieën is een huismerk de enige vervanger die we vertrouwen.
       if (hint && !isZelfde && a.merk !== 'AH') continue
-      if (!isZelfde && (score < (hint ? DREMPEL_HINT : DREMPEL) || a.per.prijs >= aankoop.per.prijs * (1 - MIN_VERSCHIL))) continue
+      if (!isZelfde && score < (hint ? DREMPEL_HINT : DREMPEL)) continue
       const vak = isZelfde ? zelfde : ander
       const lijst = vak.get(a.keten)
       if (lijst) lijst.push({ k, score })
@@ -371,10 +371,11 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
     const goedkoopst = (a: Aanbod, b: Aanbod) => a.per.prijs - b.per.prijs
     const elders = [...zelfde.values()].map((l) => optie(true, l, (a, b) => maatVerschil(a) - maatVerschil(b) || goedkoopst(a, b)))
     const vervangers = [...ander.values()].map((l) => optie(false, l, goedkoopst))
+    const isWinst = (o: Optie) => o.minder !== null && o.minder >= 0.05
     const opVoordeel = (a: Optie, b: Optie) => (b.minder ?? 0) - (a.minder ?? 0)
 
-    const opties = elders.filter((o) => o.minder !== null).sort(opVoordeel)
-    const vervanger = vervangers.filter((o) => o.minder !== null && o.minder >= 0.05).sort(opVoordeel)[0]
+    const opties = elders.filter(isWinst).sort(opVoordeel)
+    const vervanger = vervangers.filter(isWinst).sort(opVoordeel)[0]
     if (vervanger) opties.push(vervanger)
     // Een Nederlandse prijs telt alleen als hint: bij een groot verschil, en als we van die winkel niets beters weten.
     for (const keten of NEDERLANDS) {
@@ -390,15 +391,11 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
     // Hetzelfde artikel staat altijd bovenaan, ook als het maar een hint is.
     if (opties.length > 0) tips.push({ aankoop, opties: opties.sort((a, b) => isVervanger(a) - isVervanger(b)) })
   }
-  const rang = (t: Tip) => voordeel(t) || (heeftTip(t) ? 0 : -1)
-  return tips.sort((a, b) => rang(b) - rang(a))
+  return tips.sort((a, b) => voordeel(b) - voordeel(a))
 }
 
 /** Het grootste zekere voordeel van een tip. Hints tellen niet mee. */
 export const voordeel = (t: Tip) => Math.max(0, ...t.opties.map((o) => o.minder ?? 0))
-
-/** Is er iets te winnen, of staat er alleen dat het elders niet goedkoper is? */
-export const heeftTip = (t: Tip) => t.opties.some((o) => o.minder === null || o.minder >= 0.05)
 
 /* ---------- Afgewezen voorstellen ---------- */
 

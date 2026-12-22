@@ -157,10 +157,8 @@ footer { margin-top: 1.5rem; padding: 0 .5rem; font-size: .875rem; color: var(--
 .optieprijs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .1875rem .5rem; margin-top: .1875rem; }
 .optie .kaal { width: 40px; color: var(--zacht); }
 .winst { padding: .1875rem .5rem; border-radius: 13px; background: var(--groen-tint); color: var(--groen); font-size: .875rem; font-weight: 600; white-space: nowrap; }
-.winst.duurder { background: none; color: var(--zacht); padding-inline: 0; }
 .optie .soort { font-weight: 600; color: var(--groen); }
 .controleer { padding: .375rem 0; font-size: .875rem; font-weight: 600; color: var(--groen); text-decoration: underline; }
-.besparen > .tussenkop { margin-top: 1.75rem; font: 700 1.25rem/1.2 var(--kopletter); }
 .link { text-decoration: underline; }
 
 /* Scannen */

@@ -3,7 +3,7 @@ import { euro, rond } from '../lib/bedrag'
 import type { Bon } from '../lib/bonnen'
 import { haalPrijslijst, MET_PRIJSLIJST, NEDERLANDS, type Maat, type Prijslijst } from '../lib/prijslijst'
 import { adres } from '../lib/route'
-import { bewaarAfgewezen, heeftTip, laadAfgewezen, laatsteAankopen, maakCatalogus, optieSleutel, voordeel, zoekTips, type Aanbod, type Optie, type Tip } from '../lib/tips'
+import { bewaarAfgewezen, laadAfgewezen, laatsteAankopen, maakCatalogus, optieSleutel, voordeel, zoekTips, type Aanbod, type Optie, type Tip } from '../lib/tips'
 import { Kruis } from '../onderdelen/Iconen'
 import { Kop } from '../onderdelen/Kop'
 import { WinkelIcoon } from '../onderdelen/WinkelIcoon'
@@ -18,11 +18,6 @@ const productNaam = ({ merk, naam, inhoud }: Aanbod) => {
 
 const SOORT: Record<Optie['soort'], string> = {
   zelfde: 'Zelfde artikel', verpakking: 'Zelfde artikel, andere verpakking', merk: 'Ander merk', type: 'Ander type',
-}
-
-function Verschil({ minder }: { minder: number }) {
-  if (Math.abs(minder) < 0.05) return <span className="winst duurder">zelfde prijs</span>
-  return minder > 0 ? <span className="winst">{euro(minder)} minder</span> : <span className="winst duurder">{euro(-minder)} meer</span>
 }
 
 /** Eén artikel dat je koopt, met daaronder hetzelfde artikel elders en een vervanger. */
@@ -54,7 +49,7 @@ function TipKaart({ tip: { aankoop, opties }, weg }: { tip: Tip; weg: (aanbod: A
                     {aanbod.per.maat !== 'verpakking' && ` (${perMaat(aanbod.per)})`}
                     {aanbod.bonDatum && `, je bon van ${dag(aanbod.bonDatum)}`}
                   </small>
-                  <Verschil minder={minder} />
+                  <span className="winst">{euro(minder)} minder</span>
                 </span>
               )}
             </span>
@@ -88,7 +83,7 @@ function usePrijslijsten(ketens: string, aan: boolean) {
   return staat?.ketens === ketens ? staat : null
 }
 
-/** Vergelijkt wat je koopt met hetzelfde artikel elders en met een goedkopere vervanger. Alles staat meteen open. */
+/** Waar je hetzelfde artikel goedkoper vindt, en welke vervanger goedkoper is. Alles staat meteen open. */
 export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: string[]; vandaag: string }) {
   const [afgewezen, setAfgewezen] = useState(() => laadAfgewezen())
   // Ook van winkels waar je kocht maar die je niet koos, willen we de prijs van nu kennen.
@@ -124,7 +119,6 @@ export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: s
   const kaart = (tip: Tip) => (
     <TipKaart key={tip.aankoop.sleutel} tip={tip} weg={(aanbod) => zet(new Set(afgewezen).add(optieSleutel(tip.aankoop, aanbod)))} />
   )
-  const goed = tips.filter((t) => !heeftTip(t))
   const totaal = rond(tips.reduce((s, t) => s + voordeel(t), 0))
   const zonderLijst = ketens.filter((k) => !(k in MET_PRIJSLIJST))
   return (
@@ -144,11 +138,9 @@ export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: s
         {prijzen && prijzen.mislukt.length > 0 && (
           <p className="intro" role="alert">De prijzen van {prijzen.mislukt.join(' en ')} zijn nu niet te laden. Probeer het straks opnieuw.</p>
         )}
-        {tips.length > 0 && <p className="sub">Het verschil voor evenveel als je de laatste keer kocht. Past iets niet? Haal het weg met het kruisje.</p>}
+        {tips.length > 0 && <p className="sub">Zoveel minder voor evenveel als je de laatste keer kocht. Past iets niet? Haal het weg met het kruisje.</p>}
 
-        {tips.filter(heeftTip).map(kaart)}
-        {goed.length > 0 && <h2 className="tussenkop">Elders niet goedkoper</h2>}
-        {goed.map(kaart)}
+        {tips.map(kaart)}
 
         {prijzen && tips.length === 0 && prijzen.mislukt.length === 0 && (
           <p className="intro">Geen tips op dit moment. Voeg meer bonnetjes toe, dan kunnen we meer vergelijken.</p>

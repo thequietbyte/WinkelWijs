@@ -4,7 +4,7 @@ import { leesGroepen, leesTegels } from './aldi'
 import type { Bon, BonRegel } from './bonnen'
 import { leesColruyt, nieuwsteBestand } from './colruyt'
 import { pakIn, pakUit, type Bestand, type Maat, type Prijslijst, type Product } from './prijslijst'
-import { heeftTip, laatsteAankopen, leesInhoud, maakCatalogus, metKorting, optieSleutel, voordeel, zoekTips, type Tip } from './tips'
+import { laatsteAankopen, leesInhoud, maakCatalogus, metKorting, optieSleutel, voordeel, zoekTips, type Tip } from './tips'
 
 const regel = (naam: string, aantal: number, prijs: number, eenheid: BonRegel['eenheid'] = 'stuk'): BonRegel => ({ naam, aantal, prijs, eenheid })
 const bon = (keten: string, datum: string, ...regels: BonRegel[]): Bon => ({
@@ -80,7 +80,7 @@ describe('zoekTips', () => {
     expect(o[1].minder).toBeCloseTo(4 * (2.27 / 1.52) * (1.52 - 0.374), 1)
   })
   it('weet van andere Monsters dat het energiedrank is', () => {
-    expect(opties(tipsVoor([bon('Colruyt', '2026-12-01', regel('MONSTER Zero Sugar Ultra blik 50cl', 12, 1.29))]))).toEqual(['Aldi: MONSTER Energiedrank zero sugar ultra', 'Aldi: GOLDEN POWER Energiedrank zero'])
+    expect(opties(tipsVoor([bon('Colruyt', '2026-12-01', regel('MONSTER Zero Sugar Ultra blik 50cl', 12, 1.29))]))).toEqual(['Aldi: GOLDEN POWER Energiedrank zero'])
   })
   it('laat weg wat afgewezen is en stelt dan het volgende voor', () => {
     const [{ aankoop, opties: o }] = tipsVoor([cola])
@@ -106,15 +106,15 @@ describe('hetzelfde artikel elders', () => {
   const pasta = (keten: string, merk: string, per: number, kg = 0.75) => lijst(keten, product(merk, 'Hazelnootpasta', per * kg, per))
   const zoek = (...lijsten: Prijslijst[]) => tipsVoor([nutella], [], ['Colruyt', 'Aldi', 'Albert Heijn'], lijsten)
 
-  it('blijft staan als het daar duurder is, zonder als voordeel te tellen', () => {
-    const [tip] = zoek(pasta('Aldi', 'NUTELLA', 12))
-    expect(tip.opties).toMatchObject([{ soort: 'zelfde', minder: -2.01 }])
-    expect([voordeel(tip), heeftTip(tip)]).toEqual([0, false])
+  it('verschijnt alleen als het daar goedkoper is', () => {
+    expect(zoek(pasta('Aldi', 'NUTELLA', 12))).toEqual([])
+    expect(zoek(pasta('Aldi', 'NUTELLA', 6.99 / 0.75))).toEqual([])
+    expect(zoek(pasta('Aldi', 'NUTELLA', 8))[0].opties).toMatchObject([{ soort: 'zelfde', minder: 0.99 }])
   })
   it('geeft bij een veel lagere Nederlandse prijs een hint zonder bedrag', () => {
     const [tip] = zoek(pasta('Albert Heijn', 'NUTELLA', 6))
     expect(tip.opties).toMatchObject([{ soort: 'zelfde', minder: null }])
-    expect([voordeel(tip), heeftTip(tip)]).toEqual([0, true])
+    expect(voordeel(tip)).toBe(0)
   })
   it('zet een hint over hetzelfde artikel boven een ander merk', () => {
     const [tip] = zoek(pasta('Aldi', 'DELINUT', 3), pasta('Albert Heijn', 'NUTELLA', 6))
