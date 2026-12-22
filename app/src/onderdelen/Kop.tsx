@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, type CSSProperties, type ReactNode } from 'react'
+import { zetStatusbalk } from '../lib/toestel'
 import { PijlLinks } from './Iconen'
 
 interface Props {
@@ -10,6 +11,11 @@ interface Props {
 
 /** Gekleurde kop met daaronder een luifel. */
 export function Kop({ children, soort = 'groen', terug, style }: Props) {
+  useEffect(() => {
+    void zetStatusbalk(soort === 'geel' ? 'licht' : 'donker')
+    return () => void zetStatusbalk('licht')
+  }, [soort])
+
   const inhoud = terug && (
     <>
       <PijlLinks />

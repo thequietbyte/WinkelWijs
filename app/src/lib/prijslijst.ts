@@ -1,5 +1,7 @@
 // Prijslijsten van winkels: scripts/prijzen-ophalen.ts maakt ze, het scherm Besparen gebruikt ze.
 
+import { haalGegevens } from './toestel.ts'
+
 /** 'verpakking': de bon zegt niet hoeveel erin zit, dus alleen te vergelijken met hetzelfde artikel op een andere bon */
 export type Maat = 'kg' | 'l' | 'stuk' | 'verpakking'
 
@@ -81,7 +83,7 @@ export function pakUit({ keten, bijgewerkt, groepen, producten }: Bestand): Prij
 }
 
 export async function haalPrijslijst(keten: string, signaal?: AbortSignal): Promise<Prijslijst> {
-  const r = await fetch(`/data/prijzen-${MET_PRIJSLIJST[keten]}.json`, { signal: signaal })
+  const r = await haalGegevens(`/data/prijzen-${MET_PRIJSLIJST[keten]}.json`, { signal: signaal })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return pakUit((await r.json()) as Bestand)
 }

@@ -3,10 +3,13 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  build: { outDir: mode === 'android' ? 'dist-android' : 'dist' },
   plugins: [
     react(),
     VitePWA({
+      // De Android-app heeft alle bestanden al bij zich.
+      disable: mode === 'android',
       registerType: 'autoUpdate',
       manifest: {
         name: 'WinkelWijs',
@@ -42,4 +45,4 @@ export default defineConfig({
     }),
   ],
   test: { environment: 'node' },
-})
+}))

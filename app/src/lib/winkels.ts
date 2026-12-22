@@ -1,4 +1,5 @@
 import type { Plaats } from '../data/regios'
+import { haalGegevens } from './toestel.ts'
 
 export interface Winkel {
   /** bv. node/123456 (OpenStreetMap) */
@@ -176,10 +177,11 @@ export async function haalWinkels(
   plaatsen: Plaats[],
   signal?: AbortSignal,
   doeFetch: typeof fetch = fetch,
+  haalBestand: (pad: string, opties: { signal?: AbortSignal }) => Promise<Response> = doeFetch === fetch ? haalGegevens : doeFetch,
 ): Promise<Winkel[]> {
   let bestand: WinkelBestand | null = null
   try {
-    const r = await doeFetch('/data/winkels.json', { signal })
+    const r = await haalBestand('/data/winkels.json', { signal })
     if (r.ok) bestand = (await r.json()) as WinkelBestand
   } catch (e) {
     if (signal?.aborted) throw e
