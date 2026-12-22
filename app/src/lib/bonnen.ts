@@ -1,0 +1,114 @@
+import { rond } from './bedrag'
+import type { Winkel } from './winkels'
+
+export type Eenheid = 'stuk' | 'kg'
+
+export interface BonRegel {
+  naam: string
+  aantal: number
+  eenheid: Eenheid
+  /** prijs per stuk of per kg; negatief bij korting */
+  prijs: number
+}
+
+/** Naam en adres worden mee bewaard, zodat oude bonnen kloppen ook als een winkel later verdwijnt. */
+export type BonWinkel = Pick<Winkel, 'id' | 'naam' | 'keten' | 'adres'>
+
+export interface Bon {
+  id: string
+  winkel: BonWinkel
+  /** JJJJ-MM-DD */
+  datum: string
+  regels: BonRegel[]
+}
+
+const SLEUTEL = 'winkelwijs.bonnen.v1'
+
+export function laadBonnen(opslag: Pick<Storage, 'getItem'> = localStorage): Bon[] {
+  try {
+    const ruw = opslag.getItem(SLEUTEL)
+    const bonnen: unknown = ruw ? JSON.parse(ruw) : []
+    return Array.isArray(bonnen) ? (bonnen as Bon[]) : []
+  } catch {
+    return []
+  }
+}
+
+/** Gooit een fout als de opslag van het toestel vol of geblokkeerd is. */
+export function bewaarBonnen(bonnen: Bon[], opslag: Pick<Storage, 'setItem'> = localStorage): void {
+  opslag.setItem(SLEUTEL, JSON.stringify(bonnen))
+}
+
+export const regelTotaal = (r: Pick<BonRegel, 'aantal' | 'prijs'>) => rond(r.aantal * r.prijs)
+export const bonTotaal = (b: Pick<Bon, 'regels'>) => rond(b.regels.reduce((s, r) => s + regelTotaal(r), 0))
+export const optellen = (bonnen: Bon[]) => rond(bonnen.reduce((s, b) => s + bonTotaal(b), 0))
+
+/** JJJJ-MM */
+export const maandVan = (datum: string) => datum.slice(0, 7)
+
+export function vandaag(nu = new Date()): string {
+  const twee = (n: number) => String(n).padStart(2, '0')
+  return `${nu.getFullYear()}-${twee(nu.getMonth() + 1)}-${twee(nu.getDate())}`
+}
+
+export function schuifMaand(maand: string, stap: number): string {
+  const [j, m] = maand.split('-').map(Number)
+  const n = j * 12 + (m - 1) + stap
+  return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`
+}
+
+/** Zoals Map.groupBy, maar dat kennen oudere telefoons nog niet. */
+function groepeer<T>(lijst: T[], sleutel: (item: T) => string): Map<string, T[]> {
+  const groepen = new Map<string, T[]>()
+  for (const item of lijst) {
+    const k = sleutel(item)
+    const groep = groepen.get(k)
+    if (groep) groep.push(item)
+    else groepen.set(k, [item])
+  }
+  return groepen
+}
+
+export interface WinkelTotaal {
+  winkel: BonWinkel
+  aantal: number
+  totaal: number
+}
+
+/** Uitgaven van één maand per winkel, hoogste bedrag eerst. */
+export function perWinkel(bonnen: Bon[], maand: string): WinkelTotaal[] {
+  const groepen = groepeer(
+    bonnen.filter((b) => maandVan(b.datum) === maand),
+    (b) => b.winkel.id,
+  )
+  return [...groepen.values()]
+    .map((bs) => ({ winkel: bs[0].winkel, aantal: bs.length, totaal: optellen(bs) }))
+    .sort((a, b) => b.totaal - a.totaal)
+}
+
+export interface MaandGroep {
+  maand: string
+  bonnen: Bon[]
+  totaal: number
+}
+
+/** Alle bonnen van één winkel, per maand, nieuwste eerst. */
+export function bonnenPerMaand(bonnen: Bon[], winkelId: string): MaandGroep[] {
+  const eigen = bonnen.filter((b) => b.winkel.id === winkelId).sort((a, b) => b.datum.localeCompare(a.datum))
+  return [...groepeer(eigen, (b) => maandVan(b.datum))].map(([maand, bs]) => ({
+    maand,
+    bonnen: bs,
+    totaal: optellen(bs),
+  }))
+}
+
+const hoofdletter = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const opDatum = (datum: string, opties: Intl.DateTimeFormatOptions) =>
+  hoofdletter(new Date(`${datum}T12:00:00`).toLocaleDateString('nl-BE', opties))
+
+export const dagTekst = (datum: string) => opDatum(datum, { weekday: 'long', day: 'numeric', month: 'long' })
+export const datumTekst = (datum: string) =>
+  opDatum(datum, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+export const maandTekst = (maand: string) => opDatum(`${maand}-01`, { month: 'long', year: 'numeric' })
+export const maandNaam = (maand: string) => opDatum(`${maand}-01`, { month: 'long' })
+export const aantalBonnen = (n: number) => `${n} ${n === 1 ? 'bon' : 'bonnen'}`

@@ -11,7 +11,7 @@ export interface Winkel {
   plaatsId: string
 }
 
-const KETENS = [
+export const KETENS = [
   'Colruyt', 'Aldi', 'Albert Heijn', 'Delhaize', 'Lidl', 'Carrefour', 'Okay',
   'Spar', 'Intermarché', 'Jumbo', 'Cora', 'Match', 'Smatch', 'Bio-Planet', 'Prik & Tik',
 ]

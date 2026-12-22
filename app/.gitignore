@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Gekopieerd uit node_modules door scripts/ocr-kopieren.mjs
+public/ocr

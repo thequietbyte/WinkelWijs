@@ -1,19 +1,31 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PROVINCIES, zoekPlaats } from './data/regios'
+import { zoekPlaats } from './data/regios'
+import { kiesWinkel, ontleedBon, type TekstRegel } from './lib/bonlezer'
+import { bewaarBonnen, laadBonnen, maandVan, vandaag, type Bon, type BonRegel, type BonWinkel } from './lib/bonnen'
+import { conceptVanBon, conceptVanFoto, leegConcept, type Concept } from './lib/concept'
+import { bewaar, laad, zonderPlaatsen, type Instellingen } from './lib/opslag'
+import { adres, ga, useRoute } from './lib/route'
 import { haalWinkels, type Winkel } from './lib/winkels'
-import { bewaar, laad, type Instellingen } from './lib/opslag'
+import { Menu, type Tab } from './onderdelen/Menu'
+import { Besparen } from './schermen/Besparen'
+import { BonDetail } from './schermen/BonDetail'
+import { Controle } from './schermen/Controle'
+import { KiesWinkels } from './schermen/KiesWinkels'
+import { MijnWinkels } from './schermen/MijnWinkels'
+import { Plaatsen } from './schermen/Plaatsen'
+import { Scannen } from './schermen/Scannen'
+import { Uitgaven } from './schermen/Uitgaven'
+import { WinkelBonnen } from './schermen/WinkelBonnen'
 
-export default function App() {
-  const [instellingen, setInstellingen] = useState<Instellingen>(() => laad())
+function useWinkels(plaatsIds: string[]) {
   const [winkels, setWinkels] = useState<Winkel[]>([])
   const [bezig, setBezig] = useState(false)
   const [fout, setFout] = useState<string | null>(null)
+  const [poging, setPoging] = useState(0)
+  const sleutel = plaatsIds.join(',')
 
-  useEffect(() => bewaar(instellingen), [instellingen])
-
-  const sleutel = instellingen.plaatsIds.join(',')
   useEffect(() => {
-    const plaatsen = instellingen.plaatsIds.map(zoekPlaats).filter((p) => p !== undefined)
+    const plaatsen = sleutel.split(',').map(zoekPlaats).filter((p) => p !== undefined)
     if (plaatsen.length === 0) {
       setWinkels([])
       return
@@ -22,111 +34,170 @@ export default function App() {
     setBezig(true)
     setFout(null)
     haalWinkels(plaatsen, ac.signal)
-      .then(setWinkels)
+      .then((w) => !ac.signal.aborted && setWinkels(w))
       .catch((e: unknown) => {
         if (!ac.signal.aborted) setFout(e instanceof Error ? e.message : 'Er ging iets mis')
       })
       .finally(() => !ac.signal.aborted && setBezig(false))
     return () => ac.abort()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sleutel])
+  }, [sleutel, poging])
 
-  const wijzig = (deel: Partial<Instellingen>) => setInstellingen((i) => ({ ...i, ...deel }))
+  return { winkels, bezig, fout, opnieuw: () => setPoging((p) => p + 1) }
+}
 
-  const wisselPlaats = (id: string) =>
-    wijzig({
-      plaatsIds: instellingen.plaatsIds.includes(id)
-        ? instellingen.plaatsIds.filter((x) => x !== id)
-        : [...instellingen.plaatsIds, id],
-    })
+export default function App() {
+  const [instellingen, setInstellingen] = useState<Instellingen>(() => laad())
+  const [bonnen, setBonnen] = useState<Bon[]>(() => laadBonnen())
+  const [concept, setConcept] = useState<Concept | null>(null)
+  const [opslagFout, setOpslagFout] = useState(false)
+  const [scherm, deel] = useRoute()
+  const { winkels, bezig, fout, opnieuw } = useWinkels(instellingen.plaatsIds)
 
-  const kiesHoofd = (id: string) =>
-    wijzig({
-      hoofdWinkelId: id,
-      extraWinkelIds: instellingen.extraWinkelIds.filter((x) => x !== id),
-    })
+  useEffect(() => bewaar(instellingen), [instellingen])
+  // Accolades nodig: nieuwe browsers geven een Promise terug en React ziet die als opruimfunctie.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [scherm, deel])
 
-  const wisselExtra = (id: string) =>
-    wijzig({
-      extraWinkelIds: instellingen.extraWinkelIds.includes(id)
-        ? instellingen.extraWinkelIds.filter((x) => x !== id)
-        : [...instellingen.extraWinkelIds, id],
-    })
-
-  const hoofd = useMemo(
-    () => winkels.find((w) => w.id === instellingen.hoofdWinkelId),
-    [winkels, instellingen.hoofdWinkelId],
+  const wijzig = (nieuw: Partial<Instellingen>) => setInstellingen((i) => ({ ...i, ...nieuw }))
+  const eigenIds = useMemo(
+    () => [instellingen.hoofdWinkelId, ...instellingen.extraWinkelIds].filter((x) => x !== null),
+    [instellingen.hoofdWinkelId, instellingen.extraWinkelIds],
   )
 
+  const winkelScherm = (knop: string, klaar: () => void, terug: () => void) => (
+    <KiesWinkels
+      winkels={winkels}
+      bezig={bezig}
+      fout={fout}
+      hoofdWinkelId={instellingen.hoofdWinkelId}
+      extraWinkelIds={instellingen.extraWinkelIds}
+      knop={knop}
+      opKlaar={(keuze) => {
+        wijzig(keuze)
+        klaar()
+      }}
+      opTerug={terug}
+      opOpnieuw={opnieuw}
+    />
+  )
+
+  // Eerste keer: plaats en winkels kiezen. Daarna komt dit nooit meer vanzelf terug.
+  if (instellingen.plaatsIds.length === 0) {
+    return <Plaatsen gekozen={[]} knop="Verder" opKlaar={(plaatsIds) => wijzig({ plaatsIds })} />
+  }
+  if (instellingen.hoofdWinkelId === null) {
+    return winkelScherm('Klaar', () => ga(adres('uitgaven'), true), () => wijzig({ plaatsIds: [] }))
+  }
+
+  const nu = vandaag()
+
+  /** Geeft false (en toont een melding) als het toestel niets meer kan bewaren. */
+  const zetBonnen = (nieuw: Bon[]): boolean => {
+    try {
+      bewaarBonnen(nieuw)
+    } catch {
+      setOpslagFout(true)
+      return false
+    }
+    setOpslagFout(false)
+    setBonnen(nieuw)
+    return true
+  }
+
+  const controleer = (c: Concept) => {
+    setOpslagFout(false)
+    setConcept(c)
+    ga(adres('controle'))
+  }
+
+  const opGelezen = (tekst: TekstRegel[]) => {
+    const gelezen = ontleedBon(tekst)
+    const winkel = kiesWinkel(tekst.map((t) => t.tekst).join('\n'), gelezen.keten, winkels, eigenIds)
+    controleer(conceptVanFoto(gelezen, winkel?.id ?? '', nu))
+  }
+
+  const bewaarBon = (winkel: BonWinkel, datum: string, regels: BonRegel[]) => {
+    const { id, naam, keten, adres: straat } = winkel
+    const bon: Bon = { id: concept?.bonId ?? crypto.randomUUID(), winkel: { id, naam, keten, adres: straat }, datum, regels }
+    if (!zetBonnen([...bonnen.filter((b) => b.id !== bon.id), bon])) return
+    // Vraag de browser om de bonnen niet op te ruimen als het toestel vol raakt.
+    void navigator.storage?.persist?.()
+    ga(adres('bon', bon.id), true)
+  }
+
+  if (scherm === 'plaatsen') {
+    return (
+      <Plaatsen
+        gekozen={instellingen.plaatsIds}
+        knop="Opslaan"
+        opKlaar={(plaatsIds) => {
+          setInstellingen((i) => zonderPlaatsen({ ...i, plaatsIds }, winkels))
+          ga(adres('winkels'), true)
+        }}
+        opAnnuleer={() => ga(adres('winkels'), true)}
+      />
+    )
+  }
+  if (scherm === 'kies') {
+    const klaar = () => ga(adres('winkels'), true)
+    return winkelScherm('Opslaan', klaar, klaar)
+  }
+  if (scherm === 'controle' && concept) {
+    const eigenEerst = winkels.toSorted((a, b) => Number(eigenIds.includes(b.id)) - Number(eigenIds.includes(a.id)))
+    const { winkel, bonId, bron } = concept
+    const keuzes: BonWinkel[] = winkel && !winkels.some((w) => w.id === winkel.id) ? [winkel, ...eigenEerst] : eigenEerst
+    return (
+      <Controle
+        concept={concept}
+        winkels={keuzes}
+        vandaag={nu}
+        opslagFout={opslagFout}
+        opTerug={() => ga(bron === 'bewaard' && bonId ? adres('bon', bonId) : adres('scan'), true)}
+        opBewaar={bewaarBon}
+      />
+    )
+  }
+
+  let inhoud
+  let tab: Tab = 'uitgaven'
+  const bon = scherm === 'bon' ? bonnen.find((b) => b.id === deel) : undefined
+  const vanWinkel = scherm === 'winkel' ? bonnen.filter((b) => b.winkel.id === deel) : []
+
+  if (scherm === 'scan' || scherm === 'controle') {
+    tab = 'scan'
+    inhoud = <Scannen opGelezen={opGelezen} opZelf={() => controleer(leegConcept(instellingen.hoofdWinkelId ?? '', nu))} />
+  } else if (scherm === 'besparen') {
+    tab = 'besparen'
+    inhoud = <Besparen />
+  } else if (scherm === 'winkels') {
+    tab = 'winkels'
+    inhoud = <MijnWinkels instellingen={instellingen} winkels={winkels} bezig={bezig} fout={fout} />
+  } else if (bon) {
+    inhoud = (
+      <BonDetail
+        key={bon.id}
+        bon={bon}
+        opAanpassen={() => controleer(conceptVanBon(bon))}
+        opVerwijderen={() => {
+          const over = bonnen.filter((b) => b.id !== bon.id)
+          if (!zetBonnen(over)) return
+          ga(over.some((b) => b.winkel.id === bon.winkel.id) ? adres('winkel', bon.winkel.id) : adres('uitgaven'), true)
+        }}
+      />
+    )
+  } else if (vanWinkel.length > 0) {
+    inhoud = <WinkelBonnen bonnen={vanWinkel} />
+  } else {
+    const dezeMaand = maandVan(nu)
+    const maand = scherm === 'uitgaven' && deel && /^\d{4}-(0[1-9]|1[0-2])$/.test(deel) && deel <= dezeMaand ? deel : dezeMaand
+    inhoud = <Uitgaven bonnen={bonnen} maand={maand} dezeMaand={dezeMaand} opMaand={(m) => ga(adres('uitgaven', m), true)} />
+  }
+
   return (
-    <main>
-      <header>
-        <h1>WinkelWijs</h1>
-        <p>Kies waar je woont en bij welke winkels je boodschappen doet.</p>
-      </header>
-
-      <section aria-labelledby="h-plaats">
-        <h2 id="h-plaats">1. Waar woon je?</h2>
-        {PROVINCIES.map((prov) => (
-          <fieldset key={prov.id}>
-            <legend>{prov.naam}</legend>
-            {prov.plaatsen.map((p) => (
-              <label key={p.id} className="keuze">
-                <input
-                  type="checkbox"
-                  checked={instellingen.plaatsIds.includes(p.id)}
-                  onChange={() => wisselPlaats(p.id)}
-                />
-                {p.naam}
-              </label>
-            ))}
-          </fieldset>
-        ))}
-      </section>
-
-      <section aria-labelledby="h-winkel">
-        <h2 id="h-winkel">2. Jouw winkels</h2>
-        {instellingen.plaatsIds.length === 0 && <p className="hint">Kies eerst minstens één plaats.</p>}
-        {bezig && <p className="hint">Winkels zoeken…</p>}
-        {fout && <p role="alert" className="fout">{fout}. Probeer het later opnieuw.</p>}
-        {!bezig && !fout && instellingen.plaatsIds.length > 0 && winkels.length === 0 && (
-          <p className="hint">Geen supermarkten gevonden.</p>
-        )}
-        <ul className="winkels">
-          {winkels.map((w) => {
-            const isHoofd = w.id === instellingen.hoofdWinkelId
-            const isExtra = instellingen.extraWinkelIds.includes(w.id)
-            return (
-              <li key={w.id} className={isHoofd ? 'hoofd' : ''}>
-                <div className="info">
-                  <strong>{w.naam}</strong>
-                  <small>
-                    {w.adres || 'Adres onbekend'} · {zoekPlaats(w.plaatsId)?.naam}
-                  </small>
-                </div>
-                <label className="keuze">
-                  <input type="radio" name="hoofd" checked={isHoofd} onChange={() => kiesHoofd(w.id)} />
-                  Hoofdwinkel
-                </label>
-                <label className="keuze">
-                  <input type="checkbox" checked={isExtra} disabled={isHoofd} onChange={() => wisselExtra(w.id)} />
-                  Ook hier
-                </label>
-              </li>
-            )
-          })}
-        </ul>
-      </section>
-
-      {hoofd && (
-        <section className="samenvatting" aria-live="polite">
-          <strong>Hoofdwinkel:</strong> {hoofd.naam}
-          {instellingen.extraWinkelIds.length > 0 && (
-            <> · <strong>Ook:</strong> {instellingen.extraWinkelIds.length} andere winkel(s)</>
-          )}
-        </section>
-      )}
-      <footer>Winkelgegevens © OpenStreetMap-bijdragers</footer>
-    </main>
+    <div className="metmenu">
+      {inhoud}
+      <Menu actief={tab} />
+    </div>
   )
 }

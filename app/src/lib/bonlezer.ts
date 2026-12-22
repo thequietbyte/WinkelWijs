@@ -1,0 +1,229 @@
+import { rond } from './bedrag'
+import type { BonRegel } from './bonnen'
+import { KETENS, type Winkel } from './winkels'
+
+export interface GelezenRegel extends BonRegel {
+  /** de foto was hier moeilijk leesbaar */
+  twijfel: boolean
+}
+
+export interface GelezenBon {
+  keten: string | null
+  /** JJJJ-MM-DD */
+  datum: string | null
+  regels: GelezenRegel[]
+  /** totaal zoals het op de bon staat */
+  totaal: number | null
+}
+
+export interface TekstRegel {
+  tekst: string
+  /** 0-100, zekerheid van de tekstherkenning */
+  zekerheid: number
+}
+
+/** Een woord met zijn plaats op de foto (in pixels). */
+export interface Woord extends TekstRegel {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+const mediaan = (n: number[]) => n.toSorted((a, b) => a - b)[Math.floor(n.length / 2)] ?? 0
+
+/** Zet losse woorden op een foto om in rijen tekst, van boven naar onder en van links naar rechts. */
+export function maakRegels(woorden: Woord[]): TekstRegel[] {
+  const hoogte = mediaan(woorden.map((w) => w.y1 - w.y0))
+  const midden = (w: Woord) => (w.y0 + w.y1) / 2
+  const rijen: Woord[][] = []
+  // Van links naar rechts aanhaken bij het laatste woord van een rij, zodat een wat scheve rij toch één rij blijft.
+  for (const w of woorden.toSorted((a, b) => a.x0 - b.x0)) {
+    const afstand = (rij: Woord[]) => Math.abs(midden(rij.at(-1)!) - midden(w))
+    const rij = rijen.filter((r) => afstand(r) < hoogte * 0.7).toSorted((a, b) => afstand(a) - afstand(b))[0]
+    if (rij) rij.push(w)
+    else rijen.push([w])
+  }
+  return rijen
+    .toSorted((a, b) => midden(a[0]) - midden(b[0]))
+    .map((rij) => ({ tekst: rij.map((w) => w.tekst).join(' '), zekerheid: Math.min(...rij.map((w) => w.zekerheid)) }))
+}
+
+const MIN_ZEKERHEID = 70
+const BEDRAG = String.raw`-?\d{1,4}\s?[.,]\s?\d{2}(?!\d)-?`
+/** Na het bedrag staat vaak nog een munt of een btw-code (A, B, 1, 2...). */
+const EINDE = String.raw`\s*(?:€|EUR)?\s*(?:[A-D]|\d)?\s*[*.]?$`
+const KEER = String.raw`\s*[xX×*]\s*`
+
+const RE_EIND_BEDRAG = new RegExp(`(?:^|\\s|€)(${BEDRAG})${EINDE}`)
+const RE_STUKS = new RegExp(`^(\\d{1,3})${KEER}€?\\s*(${BEDRAG})(?:\\s*€)?(?:\\s*=?\\s*€?\\s*(${BEDRAG}))?${EINDE}`)
+const RE_GEWICHT = new RegExp(
+  `^(\\d{1,3}\\s?[.,]\\s?\\d{3})\\s*(?:kg)?${KEER}€?\\s*(${BEDRAG})\\s*(?:€|EUR)?\\s*(?:/\\s*kg)?(?:\\s*=?\\s*€?\\s*(${BEDRAG}))?${EINDE}`,
+  'i',
+)
+/** "NAAM 2 1,05 2,10", "NAAM 2 x 1,05 2,10" of "NAAM 0,845 kg 11,95 10,10" */
+const RE_KOLOMMEN = new RegExp(
+  `^(.*?\\S)\\s+(\\d{1,3}(?:\\s?[.,]\\s?\\d{3})?)\\s*(?:kg|st)?(?:${KEER}|\\s+)€?\\s*(${BEDRAG})\\s+€?\\s*(${BEDRAG})${EINDE}`,
+  'i',
+)
+/** "2 NAAM 1,05 2,10" */
+const RE_AANTAL_VOORAAN = new RegExp(`^(\\d{1,3})\\s+(.*?\\S)\\s+€?\\s*(${BEDRAG})\\s+€?\\s*(${BEDRAG})${EINDE}`)
+
+const RE_SUBTOTAAL = /sub\s*-?\s*tota+l/i
+const RE_TOTAAL = /\b(tota+l|te\s+betalen|total|à\s+payer)\b/i
+const RE_GEEN_ARTIKEL =
+  /\b(bancontact|maestro|visa|mastercard|payconiq|contant|cash|wisselgeld|terug|btw|tva|kassa|ticket|klantenkaart|kaartnr|punten|tel|iban|www|aantal artikelen|afronding|betaald)\b/i
+const RE_KORTING = /korting|reductie|voordeel|bonus|promo/i
+
+function naarGetal(tekst: string): number {
+  const min = tekst.startsWith('-') || tekst.endsWith('-')
+  const n = Number(tekst.replace(/[\s-]/g, '').replace(',', '.'))
+  return min ? -n : n
+}
+
+function schoneNaam(ruw: string): string {
+  const naam = ruw
+    .replace(/^\d{4,}\s+/, '')
+    .replace(/^[^\p{L}\d]+|[^\p{L}\d.)%]+$/gu, '')
+    .replace(/\s+/g, ' ')
+  if (naam !== naam.toUpperCase()) return naam
+  const klein = naam.toLowerCase().replace(/(\d)l\b/g, '$1L')
+  return klein.charAt(0).toUpperCase() + klein.slice(1)
+}
+
+const isNaam = (tekst: string) => (tekst.match(/\p{L}/gu)?.length ?? 0) >= 2
+const klopt = (aantal: number, prijs: number, totaal: number) => Math.abs(aantal * prijs - totaal) < 0.021
+
+export function leesDatum(tekst: string, nu = new Date()): string | null {
+  for (const m of tekst.matchAll(/(?<!\d)(\d{1,2})\s?[/.-]\s?(\d{1,2})\s?[/.-]\s?(20\d{2}|\d{2})(?!\d)/g)) {
+    const [dag, maand] = [Number(m[1]), Number(m[2])]
+    const jaar = Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3])
+    const d = new Date(jaar, maand - 1, dag, 12)
+    const bestaat = d.getMonth() === maand - 1 && d.getDate() === dag
+    if (bestaat && jaar >= 2015 && d.getTime() <= nu.getTime() + 86_400_000) {
+      return `${jaar}-${String(maand).padStart(2, '0')}-${String(dag).padStart(2, '0')}`
+    }
+  }
+  return null
+}
+
+export function leesKeten(tekst: string): string | null {
+  const woorden = ` ${tekst.toLowerCase().replace(/[^\p{L}&-]+/gu, ' ')} `
+  return KETENS.find((k) => woorden.includes(` ${k.toLowerCase()} `)) ?? null
+}
+
+/** Zoekt artikelen, datum, winkelketen en totaal in de tekst van een kassabon. */
+export function ontleedBon(tekstRegels: TekstRegel[], nu = new Date()): GelezenBon {
+  const regels: GelezenRegel[] = []
+  let totaal: number | null = null
+  /** artikelnaam zonder prijs; de prijs staat dan op de volgende regel */
+  let losseNaam: { naam: string; twijfel: boolean } | null = null
+  /** aantal zonder artikel; hoort bij de volgende regel */
+  let losAantal: Pick<BonRegel, 'aantal' | 'eenheid' | 'prijs'> | null = null
+
+  for (const { tekst: ruw, zekerheid } of tekstRegels) {
+    const tekst = ruw.trim().replace(/\s+/g, ' ')
+    const twijfel = zekerheid < MIN_ZEKERHEID
+    if (!tekst || RE_SUBTOTAAL.test(tekst)) continue
+
+    const eind = RE_EIND_BEDRAG.exec(tekst)
+    if (RE_TOTAAL.test(tekst)) {
+      if (eind && regels.length > 0) {
+        totaal = naarGetal(eind[1])
+        break
+      }
+      continue
+    }
+    if (RE_GEEN_ARTIKEL.test(tekst)) {
+      losseNaam = null
+      continue
+    }
+
+    const gewicht = RE_GEWICHT.exec(tekst)
+    const stuks = gewicht ? null : RE_STUKS.exec(tekst)
+    const hoeveel = gewicht ?? stuks
+    if (hoeveel) {
+      const deel = {
+        aantal: naarGetal(hoeveel[1]),
+        eenheid: gewicht ? ('kg' as const) : ('stuk' as const),
+        prijs: naarGetal(hoeveel[2]),
+      }
+      const vorige = regels.at(-1)
+      if (losseNaam) {
+        regels.push({ ...deel, naam: losseNaam.naam, twijfel: twijfel || losseNaam.twijfel })
+        losseNaam = null
+      } else if (vorige && vorige.aantal === 1 && klopt(deel.aantal, deel.prijs, vorige.prijs)) {
+        Object.assign(vorige, deel, { twijfel: twijfel || vorige.twijfel })
+      } else {
+        losAantal = deel
+      }
+      continue
+    }
+
+    const kolommen = RE_KOLOMMEN.exec(tekst)
+    if (kolommen && isNaam(kolommen[1])) {
+      const [aantal, prijs, som] = [kolommen[2], kolommen[3], kolommen[4]].map(naarGetal)
+      if (klopt(aantal, prijs, som)) {
+        const eenheid = /[.,]/.test(kolommen[2]) ? 'kg' : 'stuk'
+        regels.push({ naam: schoneNaam(kolommen[1]), aantal, eenheid, prijs, twijfel })
+        losseNaam = null
+        continue
+      }
+    }
+    const vooraan = RE_AANTAL_VOORAAN.exec(tekst)
+    if (vooraan && isNaam(vooraan[2])) {
+      const [aantal, prijs, som] = [vooraan[1], vooraan[3], vooraan[4]].map(naarGetal)
+      if (klopt(aantal, prijs, som)) {
+        regels.push({ naam: schoneNaam(vooraan[2]), aantal, eenheid: 'stuk', prijs, twijfel })
+        losseNaam = null
+        continue
+      }
+    }
+
+    if (eind) {
+      const naam = tekst.slice(0, eind.index)
+      const prijs = naarGetal(eind[1])
+      if (isNaam(naam)) {
+        const past = losAantal && klopt(losAantal.aantal, losAantal.prijs, prijs) ? losAantal : null
+        regels.push({ aantal: 1, eenheid: 'stuk', prijs, ...past, naam: schoneNaam(naam), twijfel })
+      }
+      losAantal = null
+      losseNaam = null
+    } else {
+      losseNaam = isNaam(tekst) ? { naam: schoneNaam(tekst), twijfel } : null
+    }
+  }
+
+  corrigeerKorting(regels, totaal)
+  const alles = tekstRegels.map((r) => r.tekst).join('\n')
+  return { keten: leesKeten(alles), datum: leesDatum(alles, nu), regels, totaal }
+}
+
+/** Het minteken voor een korting valt op een foto soms weg. Zet het terug als het totaal dan klopt. */
+function corrigeerKorting(regels: GelezenRegel[], totaal: number | null) {
+  if (totaal === null) return
+  const kortingen = regels.filter((r) => r.prijs > 0 && RE_KORTING.test(r.naam))
+  const som = regels.reduce((s, r) => s + rond(r.aantal * r.prijs), 0)
+  const teVeel = 2 * kortingen.reduce((s, r) => s + rond(r.aantal * r.prijs), 0)
+  if (kortingen.length > 0 && Math.abs(som - teVeel - totaal) < 0.005) {
+    for (const r of kortingen) r.prijs = -r.prijs
+  }
+}
+
+/** Kiest de winkel die bij de bon past: zelfde keten, liefst met de straat op de bon, dan een eigen winkel. */
+export function kiesWinkel(
+  tekst: string,
+  keten: string | null,
+  winkels: Winkel[],
+  eigenIds: string[],
+): Winkel | undefined {
+  const klein = tekst.toLowerCase()
+  const score = (w: Winkel) => {
+    const straat = w.adres.split(/\s\d|,/)[0].toLowerCase()
+    const eigen = eigenIds.indexOf(w.id)
+    return (straat && klein.includes(straat) ? 100 : 0) + (eigen >= 0 ? 50 - Math.min(eigen, 40) : 0)
+  }
+  const kandidaten = keten ? winkels.filter((w) => w.keten === keten) : []
+  const uit = kandidaten.length > 0 ? kandidaten : winkels.filter((w) => eigenIds.includes(w.id))
+  return uit.toSorted((a, b) => score(b) - score(a))[0]
+}
