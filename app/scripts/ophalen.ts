@@ -10,7 +10,7 @@ export async function haal(url: string): Promise<string> {
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
       return await r.text()
     } catch (e) {
-      if (poging >= 3) throw new Error(`${url}: ${e instanceof Error ? e.message : e}`)
+      if (poging >= 3) throw new Error(`${url}: ${e instanceof Error ? `${e.message} ${e.cause instanceof Error ? e.cause.message : ''}` : e}`)
       await wacht(poging * 10_000)
     }
   }

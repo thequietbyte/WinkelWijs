@@ -11,7 +11,7 @@
     "test": "vitest run",
     "winkels": "node scripts/winkels-ophalen.ts",
     "prijzen": "node scripts/prijzen-ophalen.ts",
-    "promos": "node scripts/promos-ophalen.ts",
+    "promos": "node --max-http-header-size=65536 scripts/promos-ophalen.ts",
     "ocr": "node scripts/ocr-kopieren.mjs",
     "predev": "npm run ocr",
     "prebuild": "npm run ocr",

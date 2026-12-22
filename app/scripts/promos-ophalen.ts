@@ -1,4 +1,5 @@
 // Haalt de promoties van de winkels op en schrijft ze naar public/data/promos.json.
+// Gebruik: npm run promos. De grotere limiet voor headers in dat commando is voor lidl.be, dat er meer dan 16 KB stuurt.
 // Draait elke dag in GitHub Actions (zie .github/workflows/promos.yml).
 import { readFileSync, writeFileSync } from 'node:fs'
 import { leesAldiPromos } from '../src/lib/aldi.ts'
