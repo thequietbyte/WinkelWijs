@@ -51,7 +51,7 @@ export function MijnWinkels({ instellingen, winkels, bezig, fout }: Props) {
             ))}
           </ul>
         </section>
-        <footer>Winkelgegevens © OpenStreetMap-bijdragers</footer>
+        <footer>Winkelgegevens © OpenStreetMap-bijdragers. WinkelWijs {__VERSIE__}</footer>
       </main>
     </>
   )

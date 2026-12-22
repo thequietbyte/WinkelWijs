@@ -178,9 +178,9 @@ footer { margin-top: 1.5rem; padding: 0 .5rem; font-size: .875rem; color: var(--
 .wacht { display: flex; align-items: center; gap: .875rem; padding: .75rem 1rem; }
 .wacht > span { flex: 1; }
 .wacht small { display: block; color: var(--zacht); font-size: .875rem; }
-.schakel { flex: none; appearance: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: var(--veld); cursor: pointer; transition: background .15s; }
+input.schakel[type] { flex: none; appearance: none; position: relative; width: 52px; height: 32px; margin: 0; border-radius: 16px; background: var(--veld); cursor: pointer; transition: background .15s; }
 .schakel::after { content: ''; position: absolute; inset: 4px auto auto 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: translate .15s; }
-.schakel:checked { background: var(--groen); }
+input.schakel[type]:checked { background: var(--groen); }
 .schakel:checked::after { translate: 20px; }
 .folders { margin-top: .625rem; }
 .tussenkop + .sub { padding: 0 .5rem; }
@@ -195,10 +195,13 @@ progress::-webkit-progress-bar { background: var(--groen-tint); }
 progress::-webkit-progress-value { background: var(--groen); border-radius: 6px; transition: width .3s; }
 progress::-moz-progress-bar { background: var(--groen); }
 
+.onderlijst { margin-top: .875rem; }
+
 /* Bon nakijken */
 .controle { padding-top: calc(1.25rem + env(safe-area-inset-top)); }
-.controle input, .controle select { width: 100%; min-width: 0; height: 48px; padding: 0 .625rem; border: 1px solid var(--veld); border-radius: 12px; background: #fff; }
+.controle input:not(.schakel), .controle select { width: 100%; min-width: 0; height: 48px; padding: 0 .625rem; border: 1px solid var(--veld); border-radius: 12px; background: #fff; }
 .velden { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: 1rem; }
+.velden.een { grid-template-columns: 1fr; margin-top: .75rem; }
 .velden label { font-size: .9375rem; font-weight: 600; }
 .velden input, .velden select { display: block; margin-top: .25rem; font-size: 1rem; font-weight: 400; text-overflow: ellipsis; }
 .regelkop, .regel { display: grid; grid-template-columns: minmax(0, 1fr) 4rem 4.5rem 32px; gap: .375rem; align-items: center; }

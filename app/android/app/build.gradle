@@ -5,6 +5,9 @@ def sleutelBestand = file(System.getenv('WINKELWIJS_SLEUTEL') ?: '../sleutel.pro
 def sleutel = new Properties()
 if (sleutelBestand.exists()) sleutelBestand.withInputStream { sleutel.load(it) }
 
+// Hetzelfde nummer als de website: 1.2.0 wordt versionCode 10200.
+def versie = new groovy.json.JsonSlurper().parse(file('../../package.json')).version.tokenize('.')*.toInteger()
+
 android {
     namespace = "be.winkelwijs.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -12,8 +15,8 @@ android {
         applicationId "be.winkelwijs.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "1.1.0"
+        versionCode versie[0] * 10000 + versie[1] * 100 + versie[2]
+        versionName versie.join('.')
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61

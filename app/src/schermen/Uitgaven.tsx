@@ -1,4 +1,4 @@
-import { euro } from '../lib/bedrag'
+import { euro, rond } from '../lib/bedrag'
 import { aantalBonnen, maandNaam, maandTekst, maandVan, optellen, perWinkel, schuifMaand, type Bon } from '../lib/bonnen'
 import { winkelKleur } from '../lib/kleuren'
 import { adres } from '../lib/route'
@@ -14,13 +14,17 @@ interface Props {
   bonnen: Bon[]
   maand: string
   dezeMaand: string
+  /** of een winkel meetelt bij Besparen en Promo's */
+  isBoodschap: (winkelId: string) => boolean
   opMaand: (maand: string) => void
 }
 
-export function Uitgaven({ bonnen, maand, dezeMaand, opMaand }: Props) {
+export function Uitgaven({ bonnen, maand, dezeMaand, isBoodschap, opMaand }: Props) {
   const groepen = perWinkel(bonnen, maand)
   const inMaand = (m: string) => optellen(bonnen.filter((b) => maandVan(b.datum) === m))
   const totaal = inMaand(maand)
+  const andere = groepen.filter((g) => !isBoodschap(g.winkel.id))
+  const andereTotaal = rond(andere.reduce((s, g) => s + g.totaal, 0))
   const eerste = bonnen.reduce((m, b) => (maandVan(b.datum) < m ? maandVan(b.datum) : m), dezeMaand)
   const vorige = schuifMaand(maand, -1)
 
@@ -59,6 +63,11 @@ export function Uitgaven({ bonnen, maand, dezeMaand, opMaand }: Props) {
             <strong>{euro(totaal)}</strong>
           </p>
         </div>
+        {andere.length > 0 && andere.length < groepen.length && (
+          <p className="midden">
+            Boodschappen <strong>{euro(rond(totaal - andereTotaal))}</strong>, andere <strong>{euro(andereTotaal)}</strong>
+          </p>
+        )}
         {maand > eerste && <p className="sub midden">{maandNaam(vorige)}: {euro(inMaand(vorige))}</p>}
 
         {bonnen.length === 0 ? (

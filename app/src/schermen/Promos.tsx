@@ -8,6 +8,7 @@ import { wachtStatus, zetWacht, type WachtStatus } from '../lib/wacht'
 import { Foto, ProductLink } from '../onderdelen/Artikel'
 import { Kruis, PijlRechts } from '../onderdelen/Iconen'
 import { Kop } from '../onderdelen/Kop'
+import { Schakelaar } from '../onderdelen/Schakelaar'
 import { WinkelIcoon } from '../onderdelen/WinkelIcoon'
 
 const opsomming = new Intl.ListFormat('nl', { type: 'conjunction' })
@@ -56,24 +57,16 @@ function Wacht() {
   useEffect(() => void wachtStatus().then(setStatus, () => {}), [])
   if (!status?.kan) return null
   return (
-    <label className="kaart wacht">
-      <span>
-        <strong>Melding bij een nieuwe promo</strong>
-        <small role="status">{geweigerd ? 'Sta meldingen van WinkelWijs eerst toe in de instellingen van je telefoon.' : 'We kijken één keer per dag, ook als de app dicht is.'}</small>
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        className="schakel"
-        checked={status.aan}
-        onChange={async (e) => {
-          const aan = e.target.checked
-          const nieuw = await zetWacht(aan).catch(() => null)
-          if (nieuw) setStatus(nieuw)
-          setGeweigerd(aan && !nieuw?.aan)
-        }}
-      />
-    </label>
+    <Schakelaar
+      titel="Melding bij een nieuwe promo"
+      uitleg={geweigerd ? 'Sta meldingen van WinkelWijs eerst toe in de instellingen van je telefoon.' : 'We kijken één keer per dag, ook als de app dicht is.'}
+      aan={status.aan}
+      opWissel={async (aan) => {
+        const nieuw = await zetWacht(aan).catch(() => null)
+        if (nieuw) setStatus(nieuw)
+        setGeweigerd(aan && !nieuw?.aan)
+      }}
+    />
   )
 }
 

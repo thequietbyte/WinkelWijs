@@ -4,10 +4,11 @@ import { kleurStijl, winkelKleur } from '../lib/kleuren'
 import { adres } from '../lib/route'
 import { PijlRechts } from '../onderdelen/Iconen'
 import { Kop } from '../onderdelen/Kop'
+import { Schakelaar } from '../onderdelen/Schakelaar'
 import { WinkelIcoon } from '../onderdelen/WinkelIcoon'
 
 /** Alle bonnen die ooit in deze winkel gescand zijn. `bonnen` bevat er minstens één. */
-export function WinkelBonnen({ bonnen }: { bonnen: Bon[] }) {
+export function WinkelBonnen({ bonnen, meetellen, opMeetellen }: { bonnen: Bon[]; meetellen: boolean; opMeetellen: (aan: boolean) => void }) {
   const { winkel } = bonnen[0]
   return (
     <>
@@ -42,6 +43,14 @@ export function WinkelBonnen({ bonnen }: { bonnen: Bon[] }) {
             </ul>
           </section>
         ))}
+        <div className="onderlijst">
+          <Schakelaar
+            titel="Meetellen bij Besparen en Promo’s"
+            uitleg={meetellen ? 'We zoeken goedkopere alternatieven voor wat je hier koopt.' : 'Deze bonnen tellen alleen mee in je uitgaven.'}
+            aan={meetellen}
+            opWissel={opMeetellen}
+          />
+        </div>
       </main>
     </>
   )

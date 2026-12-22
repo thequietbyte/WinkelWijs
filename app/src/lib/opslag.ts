@@ -4,12 +4,15 @@ export interface Instellingen {
   plaatsIds: string[]
   hoofdWinkelId: string | null
   extraWinkelIds: string[]
+  /** per winkel of zijn bonnen meetellen bij Besparen en Promo's; zie `teltMee` */
+  meetellen: Record<string, boolean>
 }
 
 export const STANDAARD: Instellingen = {
   plaatsIds: [],
   hoofdWinkelId: null,
   extraWinkelIds: [],
+  meetellen: {},
 }
 
 const SLEUTEL = 'winkelwijs.instellingen.v1'
