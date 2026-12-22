@@ -131,11 +131,7 @@ export default function App() {
   }
 
   const opGelezen = (teksten: TekstRegel[][], nietGelezen: string[]) => {
-    const nieuw = teksten.map((tekst) => {
-      const gelezen = ontleedBon(tekst)
-      const winkel = kiesWinkel(tekst.map((t) => t.tekst).join('\n'), gelezen.keten, winkels, eigenIds)
-      return conceptVanLezing(gelezen, winkel?.id ?? '', nu)
-    })
+    const nieuw = teksten.map((tekst) => conceptVanLezing(ontleedBon(tekst), tekst.map((t) => t.tekst).join('\n'), nu))
     controleer(nieuw, nietGelezen)
   }
 
@@ -167,7 +163,8 @@ export default function App() {
   }
   if (scherm === 'controle' && concept) {
     const eigenEerst = winkels.toSorted((a, b) => Number(eigenIds.includes(b.id)) - Number(eigenIds.includes(a.id)))
-    const { winkel, bonId, bron } = concept
+    const { winkel, bonId, bron, herken } = concept
+    const voorstel = herken ? (kiesWinkel(herken.tekst, herken.keten, winkels, eigenIds)?.id ?? '') : concept.winkelId
     const keuzes: BonWinkel[] = winkel && !winkels.some((w) => w.id === winkel.id) ? [winkel, ...eigenEerst] : eigenEerst
     return (
       <Controle
@@ -177,6 +174,7 @@ export default function App() {
         hierna={wachtrij.length - 1}
         mislukt={mislukt}
         winkels={keuzes}
+        voorstel={voorstel}
         vandaag={nu}
         opslagFout={opslagFout}
         opTerug={() => volgende(bron === 'bewaard' && bonId ? adres('bon', bonId) : adres('scan'))}
