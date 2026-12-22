@@ -50,20 +50,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          avd-name: oud
           disable-animations: true
           working-directory: app
-          script: node android/proef/backup.mjs oud
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          avd-name: nieuw
-          disable-animations: true
-          working-directory: app
-          script: node android/proef/backup.mjs nieuw
+          script: node android/proef/proef.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
