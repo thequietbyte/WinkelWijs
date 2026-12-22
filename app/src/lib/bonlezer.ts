@@ -60,28 +60,34 @@ export function maakRegels(woorden: Woord[]): TekstRegel[] {
 
 const MIN_ZEKERHEID = 70
 const BEDRAG = String.raw`-?\d{1,4}\s?[.,]\s?\d{2}(?!\d)-?`
+/** Prijs per stuk of kg: heeft bij Colruyt soms drie decimalen (0,369). */
+const EENHEIDSPRIJS = String.raw`-?\d{1,4}\s?[.,]\s?\d{2,3}(?!\d)`
 /** Na het bedrag staat vaak nog een munt of een btw-code (A, B, 1, 2...). */
 const EINDE = String.raw`\s*(?:€|EUR)?\s*(?:[A-D]|\d)?\s*[*.]?$`
 const KEER = String.raw`\s*[xX×*]\s*`
 
 const RE_EIND_BEDRAG = new RegExp(`(?:^|\\s|€)(${BEDRAG})${EINDE}`)
-const RE_STUKS = new RegExp(`^(\\d{1,3})${KEER}€?\\s*(${BEDRAG})(?:\\s*€)?(?:\\s*=?\\s*€?\\s*(${BEDRAG}))?${EINDE}`)
+const RE_STUKS = new RegExp(`^(\\d{1,3})${KEER}€?\\s*(${EENHEIDSPRIJS})(?:\\s*€)?(?:\\s*=?\\s*€?\\s*(${BEDRAG}))?${EINDE}`)
 const RE_GEWICHT = new RegExp(
-  `^(\\d{1,3}\\s?[.,]\\s?\\d{3})\\s*(?:kg)?${KEER}€?\\s*(${BEDRAG})\\s*(?:€|EUR)?\\s*(?:/\\s*kg)?(?:\\s*=?\\s*€?\\s*(${BEDRAG}))?${EINDE}`,
+  `^(\\d{1,3}\\s?[.,]\\s?\\d{3})\\s*(?:kg)?${KEER}€?\\s*(${EENHEIDSPRIJS})\\s*(?:€|EUR)?\\s*(?:/\\s*kg)?(?:\\s*=?\\s*€?\\s*(${BEDRAG}))?${EINDE}`,
   'i',
 )
 /** "NAAM 2 1,05 2,10", "NAAM 2 x 1,05 2,10" of "NAAM 0,845 kg 11,95 10,10" */
 const RE_KOLOMMEN = new RegExp(
-  `^(.*?\\S)\\s+(\\d{1,3}(?:\\s?[.,]\\s?\\d{3})?)\\s*(?:kg|st)?(?:${KEER}|\\s+)€?\\s*(${BEDRAG})\\s+€?\\s*(${BEDRAG})${EINDE}`,
+  `^(.*?\\S)\\s+(\\d{1,3}(?:\\s?[.,]\\s?\\d{3})?)\\s*(?:kg|st)?(?:${KEER}|\\s+)€?\\s*(${EENHEIDSPRIJS})\\s+€?\\s*(${BEDRAG})${EINDE}`,
   'i',
 )
 /** "2 NAAM 1,05 2,10" */
-const RE_AANTAL_VOORAAN = new RegExp(`^(\\d{1,3})\\s+(.*?\\S)\\s+€?\\s*(${BEDRAG})\\s+€?\\s*(${BEDRAG})${EINDE}`)
+const RE_AANTAL_VOORAAN = new RegExp(`^(\\d{1,3})\\s+(.*?\\S)\\s+€?\\s*(${EENHEIDSPRIJS})\\s+€?\\s*(${BEDRAG})${EINDE}`)
 
 const RE_SUBTOTAAL = /sub\s*-?\s*tota+l/i
 const RE_TOTAAL = /\b(tota+l|te\s+betalen|total|à\s+payer)\b/i
 const RE_GEEN_ARTIKEL =
   /\b(bancontact|maestro|visa|mastercard|payconiq|contant|cash|wisselgeld|terug|btw|tva|kassa|ticket|klantenkaart|kaartnr|punten|tel|iban|www|aantal artikelen|afronding|betaald)\b/i
+/** Kopregel van de artikellijst; alles daarboven is adres, reclame en openingsuren. */
+const RE_LIJSTKOP = /\b(benaming|omschrijving)\b/i
+/** "Totale korting: 0,90" herhaalt kortingen die al bij de artikelen staan. */
+const RE_SAMENVATTING = /\btotale\b|\d{1,2}[.:]\d{2}\s*-\s*\d{1,2}[.:]\d{2}/i
 const RE_KORTING = /korting|reductie|voordeel|bonus|promo/i
 
 function naarGetal(tekst: string): number {
@@ -92,7 +98,7 @@ function naarGetal(tekst: string): number {
 
 function schoneNaam(ruw: string): string {
   const naam = ruw
-    .replace(/^\d{4,}\s+/, '')
+    .replace(/^(?:[A-D]\s+)?\d{4,}\s+/, '')
     .replace(/^[^\p{L}\d]+|[^\p{L}\d.)%]+$/gu, '')
     .replace(/\s+/g, ' ')
   if (naam !== naam.toUpperCase()) return naam
@@ -137,6 +143,8 @@ export function leesKeten(tekst: string): string | null {
 export function ontleedBon(tekstRegels: TekstRegel[], nu = new Date()): GelezenBon {
   const regels: GelezenRegel[] = []
   let totaal: number | null = null
+  /** "TE BETALEN" stond er al, het bedrag volgt op de regel eronder */
+  let totaalKop: string | null = null
   /** artikelnaam zonder prijs; de prijs staat dan op de volgende regel */
   let losseNaam: { naam: string; twijfel: boolean } | null = null
   /** aantal zonder artikel; hoort bij de volgende regel */
@@ -146,13 +154,29 @@ export function ontleedBon(tekstRegels: TekstRegel[], nu = new Date()): GelezenB
     const tekst = ruw.trim().replace(/\s+/g, ' ')
     const twijfel = zekerheid < MIN_ZEKERHEID
     if (!tekst || RE_SUBTOTAAL.test(tekst)) continue
+    if (RE_LIJSTKOP.test(tekst)) {
+      regels.length = 0
+      losseNaam = losAantal = null
+      continue
+    }
+    if (RE_SAMENVATTING.test(tekst)) continue
 
     const eind = RE_EIND_BEDRAG.exec(tekst)
+    if (totaalKop !== null) {
+      if (eind && !isNaam(tekst.replace(/EUR/g, ''))) {
+        totaal = naarGetal(eind[1])
+        const bedragen = tekst.match(new RegExp(BEDRAG, 'g')) ?? []
+        if (/leeggoed/i.test(totaalKop) && bedragen.length > 2) voegLeeggoedToe(regels, naarGetal(bedragen.at(-2)!), totaal)
+        break
+      }
+      totaalKop = null
+    }
     if (RE_TOTAAL.test(tekst)) {
       if (eind && regels.length > 0) {
         totaal = naarGetal(eind[1])
         break
       }
+      if (regels.length > 0) totaalKop = tekst
       continue
     }
     if (RE_GEEN_ARTIKEL.test(tekst)) {
@@ -218,6 +242,14 @@ export function ontleedBon(tekstRegels: TekstRegel[], nu = new Date()): GelezenB
   corrigeerKorting(regels, totaal)
   const alles = tekstRegels.map((r) => r.tekst).join('\n')
   return { keten: leesKeten(alles), datum: leesDatum(alles, nu), regels, totaal }
+}
+
+/** Statiegeld staat bij Colruyt apart naast het totaal. Neem het mee als het totaal dan klopt. */
+function voegLeeggoedToe(regels: GelezenRegel[], leeggoed: number, totaal: number) {
+  const som = regels.reduce((s, r) => s + rond(r.aantal * r.prijs), 0)
+  if (leeggoed !== 0 && Math.abs(som + leeggoed - totaal) < 0.005) {
+    regels.push({ naam: 'Leeggoed', aantal: 1, eenheid: 'stuk', prijs: leeggoed, twijfel: false })
+  }
 }
 
 /** Het minteken voor een korting valt op een foto soms weg. Zet het terug als het totaal dan klopt. */

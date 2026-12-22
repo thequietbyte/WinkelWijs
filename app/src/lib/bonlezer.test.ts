@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bonTotaal } from './bonnen'
 import { kiesWinkel, leesDatum, leesKeten, maakRegels, ontleedBon } from './bonlezer'
 
 const nu = new Date(2026, 11, 22)
@@ -51,6 +52,42 @@ describe('ontleedBon', () => {
   it('leest kortingen, ook als het minteken wegviel', () => {
     expect(kort(`Koffie 8,49\nKorting 1,00-\nTotaal 7,49`)[1]).toEqual(['Korting', 1, 'stuk', -1])
     expect(kort(`Koffie 8,49\nBonus korting 1,00\nTotaal 7,49`)[1]).toEqual(['Bonus korting', 1, 'stuk', -1])
+  })
+  describe('digitaal kasticket van Colruyt', () => {
+    const ticket = (leeggoed: string, betalen: string) => `
+      Colruyt Food Retail N.V. Toch ergens een lagere prijs gezien? Bel ons: 02 345 2345.
+      Donderdag 17/09/2026 13:23 Tel. winkel : 011 00 00 00 Openingsuren:
+      KOOLMIJNLAAN 321 Vr : 08.00 - 21.00
+      3580 BERINGEN Za : 08.00 - 20.00
+      T Art.Nr Benaming Leeggoed Hoev. Eenhprijs Bedrag
+      W INC EUR INC EUR
+      A 41517 FRISDRANK Zero blik 50cl 12 1,29 15,48
+      A 15414 EVERYDAY rijstwafel volle rijst 100g 2 0,369 0,74
+      A 19886 NOTEN paprika 200g 2 1,79 3,58
+      Korting bon B1441 25% -0,90
+      A 203127 BONI vanille wafel 5x70g 1 2,92 2,92
+      Totale korting met Xtra: € 0,90
+      FOOD INC TOTAAL GOEDEREN TOT.LEEGGOED TE BETALEN
+      € 22,72 € 22,72 € ${leeggoed} € ${betalen}
+      268 293 047.00.06 3121 BANCONTACT € ${betalen}
+      Totaal betaald € ${betalen}`
+    it('leest alle artikelen, de korting, de datum en het totaal', () => {
+      const bon = lees(ticket('0,00', '21,82'))
+      expect(bon.regels.map((r) => [r.naam, r.aantal, r.prijs])).toEqual([
+        ['FRISDRANK Zero blik 50cl', 12, 1.29],
+        ['EVERYDAY rijstwafel volle rijst 100g', 2, 0.369],
+        ['NOTEN paprika 200g', 2, 1.79],
+        ['Korting bon B1441 25%', 1, -0.9],
+        ['BONI vanille wafel 5x70g', 1, 2.92],
+      ])
+      expect([bon.keten, bon.datum, bon.totaal]).toEqual(['Colruyt', '2026-09-17', 21.82])
+      expect(bonTotaal(bon)).toBe(21.82)
+    })
+    it('neemt leeggoed mee', () => {
+      const bon = lees(ticket('1,20', '23,02'))
+      expect(bon.regels.at(-1)).toMatchObject({ naam: 'Leeggoed', prijs: 1.2 })
+      expect(bonTotaal(bon)).toBe(23.02)
+    })
   })
   it('duidt slecht leesbare regels aan', () => {
     const { regels } = ontleedBon([{ tekst: 'Speculaas 1,89', zekerheid: 40 }], nu)

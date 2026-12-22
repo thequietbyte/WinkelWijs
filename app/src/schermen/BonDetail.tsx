@@ -43,7 +43,7 @@ export function BonDetail({ bon, opAanpassen, opVerwijderen }: Props) {
                 <tr key={i}>
                   <th scope="row">{r.naam}</th>
                   <td>{r.eenheid === 'kg' ? `${alsInvoer(r.aantal)}\u00a0kg` : alsInvoer(r.aantal, 0)}</td>
-                  <td>{getal(r.prijs)}</td>
+                  <td>{alsInvoer(r.prijs)}</td>
                   <td>{getal(regelTotaal(r))}</td>
                 </tr>
               ))}
