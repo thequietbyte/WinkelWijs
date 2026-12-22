@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { alsInvoer, euro, leesGetal, rond } from './bedrag'
-import { bewaarBonnen, bonnenPerMaand, bonTotaal, laadBonnen, perWinkel, schuifMaand, vandaag, zoekDubbel, type Bon } from './bonnen'
+import { bewaarBonnen, bonnenPerMaand, bonTotaal, gemiddeldePerMaand, laadBonnen, perMaand, perWinkel, schuifMaand, vandaag, zoekDubbel, type Bon } from './bonnen'
 import { zonderPlaatsen } from './opslag'
 
 const colruyt = { id: 'c', naam: 'Colruyt', keten: 'Colruyt', adres: '' }
@@ -45,6 +45,26 @@ describe('overzicht', () => {
       ['Colruyt', 2, 32.5],
       ['ALDI', 1, 5],
     ])
+  })
+  it('telt een heel jaar op per winkel', () => {
+    const metOud = [...bonnen, bon('5', aldi, '2025-12-31', 99)]
+    expect(perWinkel(metOud, '2026').map((g) => [g.winkel.naam, g.aantal, g.totaal])).toEqual([
+      ['Colruyt', 3, 39.5],
+      ['ALDI', 1, 5],
+    ])
+  })
+  it('toont de maanden van een jaar vanaf de eerste bon tot nu, ook lege', () => {
+    const lijst = [...bonnen, bon('5', aldi, '2026-09-30', 8)]
+    const maanden = perMaand(lijst, '2026', '2026-12')
+    expect(maanden.map((m) => [m.maand, m.totaal])).toEqual([
+      ['2026-09', 8],
+      ['2026-10', 0],
+      ['2026-11', 7],
+      ['2026-12', 37.5],
+    ])
+    expect(gemiddeldePerMaand(maanden, '2026-12')).toBe(5)
+    expect(gemiddeldePerMaand(perMaand(bonnen, '2026', '2026-12'), '2026-12')).toBeNull()
+    expect(perMaand(lijst, '2027', '2027-02').map((m) => m.maand)).toEqual(['2027-01', '2027-02'])
   })
   it('toont alle bonnen van een winkel per maand, nieuwste eerst', () => {
     expect(bonnenPerMaand(bonnen, 'c').map((m) => [m.maand, m.totaal, m.bonnen.map((b) => b.id)])).toEqual([

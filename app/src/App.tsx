@@ -237,8 +237,9 @@ export default function App() {
     inhoud = <WinkelBonnen bonnen={vanWinkel} meetellen={teltMee(vanWinkel[0].winkel.id, meetellen)} opMeetellen={(aan) => wijzig({ meetellen: { ...meetellen, [vanWinkel[0].winkel.id]: aan } })} />
   } else {
     const dezeMaand = maandVan(nu)
-    const maand = scherm === 'uitgaven' && deel && /^\d{4}-(0[1-9]|1[0-2])$/.test(deel) && deel <= dezeMaand ? deel : dezeMaand
-    inhoud = <Uitgaven bonnen={bonnen} maand={maand} dezeMaand={dezeMaand} isBoodschap={(id) => teltMee(id, meetellen)} opMaand={(m) => ga(adres('uitgaven', m), true)} />
+    // Een jaar (2026) of een maand (2026-12); zonder keuze altijd de huidige maand.
+    const periode = scherm === 'uitgaven' && deel && /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(deel) && deel <= dezeMaand ? deel : dezeMaand
+    inhoud = <Uitgaven bonnen={bonnen} periode={periode} dezeMaand={dezeMaand} isBoodschap={(id) => teltMee(id, meetellen)} opPeriode={(p) => ga(adres('uitgaven', p), true)} />
   }
 
   return (

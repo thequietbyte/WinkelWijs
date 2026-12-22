@@ -57,7 +57,7 @@ WINKELWIJS_SLEUTEL=/pad/naar/sleutel.properties ./gradlew assembleRelease
 
 Nodig: JDK 21 en de Android SDK (platform 36; pad in `ANDROID_HOME`).
 
-- **Nieuwe versie:** `npm version 1.2.0 --no-git-tag-version` in `app`. De website (onderaan bij Winkels) en de APK nemen dat nummer allebei over. Een wijziging aan de schermen staat pas op de telefoons na het installeren van een nieuwe APK.
+- **Nieuwe versie:** `npm version 1.3.0 --no-git-tag-version` in `app`. De website (onderaan bij Winkels) en de APK nemen dat nummer allebei over. Een wijziging aan de schermen staat pas op de telefoons na het installeren van een nieuwe APK.
 - **Sleutel:** onderteken elke versie met dezelfde sleutel. Met een andere sleutel weigert Android de update en moet de app eerst weg, met alle bonnen erin. De sleutel staat niet in git. `sleutel.properties` bevat `storeFile` (naast dat bestand), `storePassword`, `keyAlias` en `keyPassword`.
 - De bonnen in de app staan los van die op de website.
 
