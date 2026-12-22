@@ -5,7 +5,8 @@ const config: CapacitorConfig = {
   appName: 'WinkelWijs',
   webDir: 'dist-android',
   backgroundColor: '#eef5f0',
-  plugins: { SystemBars: { style: 'LIGHT', initialViewportFitValueHint: 'cover' } },
+  // Witte klok en iconen; de groene balken komen uit styles.xml.
+  plugins: { SystemBars: { style: 'DARK' } },
 }
 
 export default config

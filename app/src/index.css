@@ -12,9 +12,6 @@
   --let-op: #8a3d00;
   --kopletter: 'Gabarito Variable', system-ui, sans-serif;
   --breed: 32rem;
-  /* De Android-app geeft de randen zelf door, want oudere WebViews kennen env() niet goed. */
-  --boven: var(--safe-area-inset-top, env(safe-area-inset-top));
-  --onder: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
   font: 1rem/1.4 'Figtree Variable', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
@@ -37,13 +34,13 @@ strong { font-weight: 600; }
 .icoon { display: block; flex: none; }
 
 /* Indeling */
-.metmenu { min-height: 100dvh; padding-bottom: calc(7.5rem + var(--onder)); }
+.metmenu { min-height: 100dvh; padding-bottom: calc(7.5rem + env(safe-area-inset-bottom)); }
 .stap { min-height: 100dvh; display: flex; flex-direction: column; }
 .inhoud { width: 100%; max-width: var(--breed); margin: 0 auto; padding: .75rem 1rem; }
 .stap .inhoud { flex: 1; }
 .onderaan {
   position: sticky; bottom: 0; display: flex; gap: .625rem; width: 100%; max-width: var(--breed); margin: 0 auto;
-  padding: .75rem 1.5rem calc(1.5rem + var(--onder)); background: var(--grond);
+  padding: .75rem 1.5rem calc(1.5rem + env(safe-area-inset-bottom)); background: var(--grond);
 }
 .onderaan .knop.zacht { flex: 1; }
 .onderaan .knop { flex: 1.7; }
@@ -56,7 +53,7 @@ strong { font-weight: 600; }
 .kop { --a: var(--groen); --b: var(--groen-licht); color: #fff; }
 .kop-geel { --a: var(--geel); --b: #fff; color: var(--inkt); }
 .kop-winkel { --a: var(--diep); --b: var(--licht); }
-.kop-inhoud { background: var(--a); padding: calc(.75rem + var(--boven)) max(1.5rem, calc((100% - var(--breed)) / 2 + 1.5rem)) .875rem; }
+.kop-inhoud { background: var(--a); padding: calc(.75rem + env(safe-area-inset-top)) max(1.5rem, calc((100% - var(--breed)) / 2 + 1.5rem)) .875rem; }
 .kop-inhoud > h1:first-child { padding-top: .625rem; }
 .kop p { margin-top: .375rem; }
 .luifel {
@@ -129,7 +126,7 @@ footer { margin-top: 1.5rem; padding: 0 .5rem; font-size: .875rem; color: var(--
 .leeg .knop { margin-top: .75rem; }
 
 /* Bon */
-.bonscherm { min-height: 100dvh; margin-bottom: calc(-7.5rem - var(--onder)); padding-bottom: calc(7.5rem + var(--onder)); background: var(--tint); }
+.bonscherm { min-height: 100dvh; margin-bottom: calc(-7.5rem - env(safe-area-inset-bottom)); padding-bottom: calc(7.5rem + env(safe-area-inset-bottom)); background: var(--tint); }
 .bon {
   display: grid; justify-items: center; margin: .375rem .5rem 0; padding: 1.375rem 1.25rem 1.5rem; border-radius: 10px 10px 0 0; background: #fff;
   mask: linear-gradient(#000 0 0) top / 100% calc(100% - 7.5px) no-repeat, conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) left bottom / 16px 8px repeat-x;
@@ -181,7 +178,7 @@ progress::-webkit-progress-value { background: var(--groen); border-radius: 6px;
 progress::-moz-progress-bar { background: var(--groen); }
 
 /* Bon nakijken */
-.controle { padding-top: calc(1.25rem + var(--boven)); }
+.controle { padding-top: calc(1.25rem + env(safe-area-inset-top)); }
 .controle input, .controle select { width: 100%; min-width: 0; height: 48px; padding: 0 .625rem; border: 1px solid var(--veld); border-radius: 12px; background: #fff; }
 .velden { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: 1rem; }
 .velden label { font-size: .9375rem; font-weight: 600; }
@@ -201,7 +198,7 @@ progress::-moz-progress-bar { background: var(--groen); }
 .controle > .totaal { margin-top: .75rem; }
 
 /* Menu */
-.menu { position: fixed; inset: auto 0 calc(1rem + var(--onder)); z-index: 1; display: flex; align-items: center; gap: .625rem; max-width: 26rem; margin: 0 auto; padding: 0 1rem; }
+.menu { position: fixed; inset: auto 0 calc(1rem + env(safe-area-inset-bottom)); z-index: 1; display: flex; align-items: center; gap: .625rem; max-width: 26rem; margin: 0 auto; padding: 0 1rem; }
 .menu a { display: grid; place-items: center; align-content: center; gap: 2px; font-size: .875rem; line-height: 1.3; font-weight: 600; }
 .menu-tabs { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 5px; border-radius: 34px; background: #fff; box-shadow: 0 6px 22px #0f4b3738; }
 .menu-tabs a { min-height: 58px; border-radius: 28px; color: var(--zacht); }

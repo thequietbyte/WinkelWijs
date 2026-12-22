@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- De app is altijd licht; het groen is alleen te zien achter de balken van toestellen met een oudere WebView. -->
+    <!-- De app is altijd licht; het groen is te zien achter de balken boven- en onderaan het toestel. -->
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="colorPrimary">@color/ic_launcher_background</item>
         <item name="colorAccent">@color/ic_launcher_background</item>

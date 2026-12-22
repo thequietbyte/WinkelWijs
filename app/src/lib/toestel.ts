@@ -37,10 +37,3 @@ export async function volgTerugknop() {
     else void App.minimizeApp()
   })
 }
-
-/** Kleur van de klok en iconen bovenaan het toestel; de kop van de app loopt eronder door. */
-export async function zetStatusbalk(kop: 'donker' | 'licht') {
-  if (!IS_APP) return
-  const { SystemBars, SystemBarsStyle, SystemBarType } = await import('@capacitor/core')
-  await SystemBars.setStyle({ bar: SystemBarType.StatusBar, style: kop === 'donker' ? SystemBarsStyle.Dark : SystemBarsStyle.Light })
-}
