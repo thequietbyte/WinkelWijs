@@ -25,12 +25,12 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         // De bonlezer is groot (~7 MB): pas bewaren zodra iemand voor het eerst scant of importeert.
-        globIgnores: ['ocr/**', 'assets/pdf*.js'],
+        globIgnores: ['404.html', 'ocr/**', 'assets/pdf*.js'],
         runtimeCaching: [
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/(ocr\/|assets\/pdf)/.test(url.pathname),
             handler: 'CacheFirst',
-            options: { cacheName: 'bonlezer' },
+            options: { cacheName: 'bonlezer-2' },
           },
           {
             urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/data\/(winkels|prijzen-[a-z]+)\.json$/.test(url.pathname),

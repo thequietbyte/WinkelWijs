@@ -1,7 +1,8 @@
-import { useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import type { TekstRegel } from '../lib/bonlezer'
-import { leesBestand } from '../lib/bestand'
+import { leesBestand, LezerFout } from '../lib/bestand'
 import { adres } from '../lib/route'
+import { zetBezig } from '../lib/vernieuwen'
 import { BonIllustratie } from '../onderdelen/BonIllustratie'
 import { PijlRechts } from '../onderdelen/Iconen'
 import { Kop } from '../onderdelen/Kop'
@@ -19,13 +20,23 @@ export function Scannen({ wachtend, opGelezen, opZelf }: Props) {
   const kiezer = useRef<HTMLInputElement>(null)
   /** gevuld tijdens het lezen; deel is 0-1 van dit bestand */
   const [bezig, setBezig] = useState<{ nr: number; aantal: number; deel: number } | null>(null)
-  const [mislukt, setMislukt] = useState(false)
+  const [mislukt, setMislukt] = useState<'bestand' | 'lezer' | null>(null)
+
+  useEffect(() => () => zetBezig('lezen', false), [])
+  const kies = (invoer: HTMLInputElement | null) => {
+    // Al vanaf het kiezen: herladen terwijl het keuzevenster openstaat, gooit de keuze weg.
+    zetBezig('lezen', true)
+    invoer?.addEventListener('cancel', () => zetBezig('lezen', false), { once: true })
+    invoer?.click()
+  }
 
   const lees = async (e: ChangeEvent<HTMLInputElement>) => {
     const bestanden = [...(e.target.files ?? [])]
     e.target.value = '' // zodat hetzelfde bestand opnieuw gekozen kan worden
     if (bestanden.length === 0) return
-    setMislukt(false)
+    setMislukt(null)
+    zetBezig('lezen', true)
+    let lezerFout = false
     const gelezen: TekstRegel[][] = []
     const nietGelukt: string[] = []
     // Eén voor één: een telefoon heeft niet genoeg geheugen om er meerdere tegelijk te lezen.
@@ -36,12 +47,15 @@ export function Scannen({ wachtend, opGelezen, opZelf }: Props) {
         gelezen.push(await leesBestand(bestand, toon))
       } catch (fout) {
         console.error('Bon lezen mislukt', fout)
+        lezerFout ||= fout instanceof LezerFout
         nietGelukt.push(bestand.name)
       }
     }
     setBezig(null)
     if (gelezen.length > 0) opGelezen(gelezen, nietGelukt)
-    else setMislukt(true)
+    else setMislukt(lezerFout ? 'lezer' : 'bestand')
+    // Na opGelezen: dan houdt de rij met na te kijken bonnen het herladen al tegen.
+    setTimeout(() => zetBezig('lezen', false))
   }
 
   return (
@@ -60,7 +74,13 @@ export function Scannen({ wachtend, opGelezen, opZelf }: Props) {
           </div>
         ) : (
           <>
-            {mislukt && (
+            {mislukt === 'lezer' && (
+              <div role="alert" className="kaart melding">
+                De bonlezer kon niet geladen worden. Kijk of je internet hebt, herlaad de app en probeer het opnieuw.
+                <button type="button" className="knop" onClick={() => location.reload()}>App herladen</button>
+              </div>
+            )}
+            {mislukt === 'bestand' && (
               <p role="alert" className="kaart melding">
                 Dit konden we niet lezen. Probeer een scherpere foto of een pdf zonder wachtwoord, of vul de bon zelf in.
               </p>
@@ -73,8 +93,8 @@ export function Scannen({ wachtend, opGelezen, opZelf }: Props) {
                 <PijlRechts maat={20} />
               </a>
             )}
-            <button type="button" className="knop" onClick={() => camera.current?.click()}>Foto maken</button>
-            <button type="button" className="knop zacht" onClick={() => kiezer.current?.click()}>Pdf of foto importeren</button>
+            <button type="button" className="knop" onClick={() => kies(camera.current)}>Foto maken</button>
+            <button type="button" className="knop zacht" onClick={() => kies(kiezer.current)}>Pdf of foto importeren</button>
             <button type="button" className="tekstknop" onClick={opZelf}>Zelf invullen</button>
           </>
         )}

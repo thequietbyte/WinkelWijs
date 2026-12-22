@@ -5,6 +5,7 @@ import { bewaarBonnen, laadBonnen, maandVan, vandaag, type Bon, type BonRegel, t
 import { conceptVanBon, conceptVanLezing, leegConcept, type Concept } from './lib/concept'
 import { bewaar, laad, zonderPlaatsen, type Instellingen } from './lib/opslag'
 import { adres, ga, useRoute } from './lib/route'
+import { zetBezig } from './lib/vernieuwen'
 import { haalWinkels, type Winkel } from './lib/winkels'
 import { Menu, type Tab } from './onderdelen/Menu'
 import { Besparen } from './schermen/Besparen'
@@ -57,6 +58,7 @@ export default function App() {
   const { winkels, bezig, fout, opnieuw } = useWinkels(instellingen.plaatsIds)
 
   useEffect(() => bewaar(instellingen), [instellingen])
+  useEffect(() => zetBezig('nakijken', wachtrij.length > 0), [wachtrij.length])
   // Accolades nodig: nieuwe browsers geven een Promise terug en React ziet die als opruimfunctie.
   useEffect(() => {
     window.scrollTo(0, 0)
