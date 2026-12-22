@@ -5,9 +5,11 @@ import '@fontsource-variable/gabarito/wght.css'
 import './index.css'
 import App from './App.tsx'
 import { volgVernieuwing } from './lib/vernieuwen'
+import { volgTerugknop } from './lib/toestel'
 import { Vangnet } from './onderdelen/Vangnet'
 
 volgVernieuwing()
+void volgTerugknop()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

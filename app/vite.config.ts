@@ -3,10 +3,18 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  build: { outDir: mode === 'android' ? 'dist-android' : 'dist' },
   plugins: [
     react(),
+    // In de Android-app blijven de schermen tussen de groene balken van het toestel, op elke versie van de WebView.
+    mode === 'android' && {
+      name: 'zonder-viewport-fit',
+      transformIndexHtml: (html: string) => html.replace(', viewport-fit=cover', ''),
+    },
     VitePWA({
+      // De Android-app heeft alle bestanden al bij zich.
+      disable: mode === 'android',
       registerType: 'autoUpdate',
       manifest: {
         name: 'WinkelWijs',
@@ -42,4 +50,4 @@ export default defineConfig({
     }),
   ],
   test: { environment: 'node' },
-})
+}))

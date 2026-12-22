@@ -24,6 +24,25 @@ Het scherm Besparen zoekt eerst hetzelfde artikel goedkoper in je andere winkels
 - `npm run dev` en `npm run build` kopiëren de bestanden van Tesseract en pdf.js eerst naar `app/public/ocr` (niet in git).
 - Bonnen staan in `localStorage` van de browser. Ze worden nog niet gedeeld tussen toestellen.
 
+## Android-app
+
+`app/android` is een Android-project rond dezelfde app (Capacitor). Alle schermen en de bonlezer zitten in de APK, dus ze werkt ook zonder internet. Winkels en prijzen haalt ze van winkelwijs.pages.dev; lukt dat niet, dan gebruikt ze de laatst opgehaalde of de meegeleverde kopie.
+
+```
+cd app
+npm ci
+npm run android                    # schermen bouwen en in het Android-project zetten
+cd android
+WINKELWIJS_SLEUTEL=/pad/naar/sleutel.properties ./gradlew assembleRelease
+# resultaat: app/build/outputs/apk/release/app-release.apk
+```
+
+Nodig: JDK 21 en de Android SDK (platform 36; pad in `ANDROID_HOME`).
+
+- **Nieuwe versie:** verhoog `versionCode` en `versionName` in `app/android/app/build.gradle`. Een wijziging aan de schermen staat pas op de telefoons na het installeren van een nieuwe APK.
+- **Sleutel:** onderteken elke versie met dezelfde sleutel. Met een andere sleutel weigert Android de update en moet de app eerst weg, met alle bonnen erin. De sleutel staat niet in git. `sleutel.properties` bevat `storeFile` (naast dat bestand), `storePassword`, `keyAlias` en `keyPassword`.
+- De bonnen in de app staan los van die op de website.
+
 ## Online zetten (Cloudflare Pages)
 
 Gekoppeld aan Cloudflare Pages via de Git-integratie (zoals Livora): elke push naar `main` wordt automatisch gedeployed.

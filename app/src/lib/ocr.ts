@@ -1,4 +1,5 @@
 import { maakRegels, type TekstRegel } from './bonlezer'
+import { IS_APP } from './toestel'
 
 /** Genoeg voor kleine letters, ook bij lange smalle bonnen, en licht genoeg voor een telefoon. */
 export const MAX_PIXELS = 5_000_000
@@ -64,6 +65,7 @@ export async function leesBeeld(
     workerPath: '/ocr/worker.min.js',
     corePath: '/ocr',
     langPath: '/ocr',
+    gzip: !IS_APP, // in de app is het taalbestand al uitgepakt
     workerBlobURL: false,
     logger: (m) => m.status === 'recognizing text' && opVoortgang(m.progress),
   })
