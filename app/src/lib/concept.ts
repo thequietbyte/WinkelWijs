@@ -23,6 +23,8 @@ export interface Concept {
   datum: string
   regels: ConceptRegel[]
   totaalOpBon: number | null
+  /** wat op een gelezen bon over de winkel staat; de winkel zelf kiezen we pas op het scherm, want de lijst kan nog laden */
+  herken: { tekst: string; keten: string | null } | null
   bron: 'gelezen' | 'zelf' | 'bewaard'
 }
 
@@ -53,11 +55,13 @@ export const leegConcept = (winkelId: string, datum: string): Concept => ({
   datum,
   regels: [legeRegel()],
   totaalOpBon: null,
+  herken: null,
   bron: 'zelf',
 })
 
-export const conceptVanLezing = (g: GelezenBon, winkelId: string, vandaag: string): Concept => ({
-  ...leegConcept(winkelId, g.datum ?? vandaag),
+export const conceptVanLezing = (g: GelezenBon, tekst: string, vandaag: string): Concept => ({
+  ...leegConcept('', g.datum ?? vandaag),
+  herken: { tekst, keten: g.keten },
   regels: g.regels.length > 0 ? g.regels.map(naarConcept) : [legeRegel()],
   totaalOpBon: g.totaal,
   bron: 'gelezen',
@@ -71,6 +75,7 @@ export const conceptVanBon = (b: Bon): Concept => ({
   datum: b.datum,
   regels: b.regels.map(naarConcept),
   totaalOpBon: null,
+  herken: null,
   bron: 'bewaard',
 })
 

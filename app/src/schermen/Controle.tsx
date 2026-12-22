@@ -12,14 +12,17 @@ interface Props {
   /** bestanden die niet gelezen konden worden */
   mislukt: string[]
   winkels: BonWinkel[]
+  /** id van de winkel die we voorstellen; komt soms pas als de winkels geladen zijn */
+  voorstel: string
   vandaag: string
   opslagFout: boolean
   opTerug: () => void
   opBewaar: (winkel: BonWinkel, datum: string, regels: BonRegel[]) => void
 }
 
-export function Controle({ concept, bonnen, hierna, mislukt, winkels, vandaag, opslagFout, opTerug, opBewaar }: Props) {
-  const [winkelId, setWinkelId] = useState(concept.winkelId)
+export function Controle({ concept, bonnen, hierna, mislukt, winkels, voorstel, vandaag, opslagFout, opTerug, opBewaar }: Props) {
+  const [gekozen, setGekozen] = useState<string | null>(null)
+  const winkelId = gekozen ?? voorstel
   const [datum, setDatum] = useState(concept.datum)
   const [regels, setRegels] = useState(concept.regels)
   const [toonFouten, setToonFouten] = useState(false)
@@ -63,7 +66,7 @@ export function Controle({ concept, bonnen, hierna, mislukt, winkels, vandaag, o
         <div className="velden">
           <label>
             Winkel
-            <select value={winkelId} onChange={(e) => setWinkelId(e.target.value)}>
+            <select value={winkelId} onChange={(e) => setGekozen(e.target.value)}>
               {!winkel && <option value="">Kies een winkel</option>}
               {winkels.map((w) => (
                 <option key={w.id} value={w.id}>{w.naam}{w.adres && ` (${w.adres})`}</option>
