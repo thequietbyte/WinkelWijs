@@ -19,6 +19,7 @@ async function tot(wat, test, max = 60_000) {
   }
   foto('mislukt')
   console.error('Op het scherm:', voorgrond())
+  console.error(sh('dumpsys activity activities | grep -E "^ *\\* (Task|Hist)" | head -20; true'))
   console.error(sh(`logcat -d | grep -E "Capacitor|chromium|AndroidRuntime" | tail -60`))
   throw new Error(`Mislukt: ${wat}`)
 }
@@ -97,12 +98,16 @@ console.log((await tekst()).slice(0, 600))
 if (await js(`!!document.querySelector('a[target=_blank]')`)) {
   await klik('a[target=_blank]')
   await tot('winkelpagina opent buiten de app', () => !voorgrond().includes(APP))
+  // Terug via het startscherm: Chrome zelf hapert op een emulator zonder echte videokaart en mist dan de terugknop.
   await wacht(3000)
-  await tot('terugknop gaat van de winkelpagina naar de app', async () => {
-    sh('input keyevent BACK')
+  sh('input keyevent HOME')
+  await wacht(1500)
+  await tot('app-icoon brengt je terug in de app', async () => {
+    sh(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`)
     await wacht(1500)
     return voorgrond().includes(APP)
   })
+  if (!(await js('location.hash')).includes('besparen')) throw new Error('De app is haar scherm kwijt')
 }
 
 await klik('a', 'Scan')
