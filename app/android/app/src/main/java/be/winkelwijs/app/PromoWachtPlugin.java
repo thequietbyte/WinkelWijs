@@ -23,6 +23,7 @@ public class PromoWachtPlugin extends Plugin {
 
     @Override
     public void load() {
+        PromoControle.hervat(getContext());
         meldOpen(getActivity().getIntent());
     }
 

@@ -70,7 +70,7 @@ if (process.argv[2] === 'oud') {
   sh('input keyevent HOME')
   await wacht(3000)
   toon('grootte per map', `run-as ${APP} du -sk app_webview/Default/* app_webview files shared_prefs databases no_backup | sort -n | tail -20`)
-  toon('back-up', `bmgr backupnow ${APP}`)
+  toon('back-up', `bmgr backupnow ${APP} | grep -v progress`)
   toon('bewaard door Android', `find /data /cache -path '*_full/${APP}*' -exec ls -la {} +`)
   const pad = sh(`find /data /cache -type d -name _full | head -1`)
   rmSync(KOPIE, { recursive: true, force: true })
@@ -86,19 +86,16 @@ if (process.argv[2] === 'oud') {
   installeer()
   await uitslag('nieuw toestel, niets teruggezet bij het instellen')
   adb('uninstall', APP)
-  const basis = sh('ls -d /data/data/com.android.localtransport/files /data/user_de/0/com.android.localtransport/files /cache/backup 2>/dev/null')
-  toon('mappen', `find /data /cache -path '*localtransport*' -maxdepth 7; ls -la /cache/backup`)
-  // De lokale opslag kent toestel 2 als een vorig toestel. De map ligt waar het oude toestel ze had.
-  const doel = sh(`d=$(find /data /cache -type d -name 1 -path '*backup*' | head -1); echo $d`)
-  console.log('doelmap', doel, 'basis', basis)
-  const vorig = doel.replace(/\/1$/, '/2')
-  adb('push', KOPIE, vorig)
-  sh(`chown -R $(stat -c %u:%g ${doel}) ${vorig}; restorecon -R ${vorig}; chmod -R u+rwX ${vorig}`)
+  // De lokale opslag kent map 2 als een vorig toestel.
+  const basis = '/data/data/com.android.localtransport/files'
+  console.log(adb('push', KOPIE, '/data/local/tmp/vorig'))
+  toon('klaargezet', `rm -rf ${basis}/2; cp -r /data/local/tmp/vorig ${basis}/2; chown -R $(stat -c %u:%g ${basis}/1) ${basis}/2; chmod -R 700 ${basis}/2; restorecon -RF ${basis}; ls -la ${basis}/2 ${basis}/2/_full`)
   toon('beschikbare back-ups', 'bmgr list sets')
   // Dit doet de instelwizard ook: alles terugzetten terwijl de app er nog niet is.
   toon('terugzetten', 'bmgr restore 2')
+  await wacht(10000)
   installeer()
   await uitslag('nieuw toestel, teruggezet bij het instellen, app daarna met de hand geïnstalleerd')
 }
-toon('logboek', `logcat -d | grep -iE "BackupManager|PFTBT|RestoreSession|FullRestore|RestoreEngine|LocalTransport" | grep -iE "${APP}|error|quota|ancest|restoreAtInstall|fail|signature" | tail -40`)
+toon('logboek', `logcat -d | grep -iE "BackupManager|PFTBT|RestoreSession|FullRestore|RestoreEngine|LocalTransport" | grep -iE "${APP}|error|quota|ancest|restoreAtInstall|fail|signature" | tail -60`)
 process.exit(0)
