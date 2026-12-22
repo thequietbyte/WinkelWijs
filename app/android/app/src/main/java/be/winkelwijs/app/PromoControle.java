@@ -87,20 +87,25 @@ public class PromoControle extends Worker {
 
     static void zet(Context c, boolean aan) {
         geheugen(c).edit().putBoolean("aan", aan).apply();
-        WorkManager werk = WorkManager.getInstance(c);
-        if (!aan) {
-            werk.cancelUniqueWork(TAAK);
-            return;
-        }
+        if (aan) plan(c, ExistingPeriodicWorkPolicy.UPDATE);
+        else WorkManager.getInstance(c).cancelUniqueWork(TAAK);
+    }
+
+    /** Een back-up van Android zet de keuze terug, maar niet de planning. Staat die er nog, dan verandert er niets. */
+    static void hervat(Context c) {
+        if (isAan(c)) plan(c, ExistingPeriodicWorkPolicy.KEEP);
+    }
+
+    private static void plan(Context c, ExistingPeriodicWorkPolicy beleid) {
         Calendar nu = Calendar.getInstance();
         Calendar straks = (Calendar) nu.clone();
         straks.set(Calendar.HOUR_OF_DAY, UUR);
         straks.set(Calendar.MINUTE, 0);
         if (!straks.after(nu)) straks.add(Calendar.DATE, 1);
         long wacht = straks.getTimeInMillis() - nu.getTimeInMillis();
-        werk.enqueueUniquePeriodicWork(
+        WorkManager.getInstance(c).enqueueUniquePeriodicWork(
             TAAK,
-            ExistingPeriodicWorkPolicy.UPDATE,
+            beleid,
             new PeriodicWorkRequest.Builder(PromoControle.class, 1, TimeUnit.DAYS)
                 .setInitialDelay(wacht, TimeUnit.MILLISECONDS)
                 .setConstraints(metInternet())

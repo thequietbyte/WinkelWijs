@@ -79,15 +79,37 @@ export interface WinkelTotaal {
   totaal: number
 }
 
-/** Uitgaven van één maand per winkel, hoogste bedrag eerst. */
-export function perWinkel(bonnen: Bon[], maand: string): WinkelTotaal[] {
+/** Bonnen van een maand (JJJJ-MM) of een jaar (JJJJ). */
+export const inPeriode = (bonnen: Bon[], periode: string) => bonnen.filter((b) => b.datum.startsWith(`${periode}-`))
+
+/** Uitgaven van één maand of jaar per winkel, hoogste bedrag eerst. */
+export function perWinkel(bonnen: Bon[], periode: string): WinkelTotaal[] {
   const groepen = groepeer(
-    bonnen.filter((b) => maandVan(b.datum) === maand),
+    inPeriode(bonnen, periode),
     (b) => b.winkel.id,
   )
   return [...groepen.values()]
     .map((bs) => ({ winkel: bs[0].winkel, aantal: bs.length, totaal: optellen(bs) }))
     .sort((a, b) => b.totaal - a.totaal)
+}
+
+export interface MaandTotaal {
+  maand: string
+  totaal: number
+}
+
+/** Totaal per maand van een jaar, vanaf de eerste bon ooit tot en met `dezeMaand`. Maanden zonder bonnen ertussen staan op 0. */
+export function perMaand(bonnen: Bon[], jaar: string, dezeMaand: string): MaandTotaal[] {
+  const eerste = bonnen.reduce((m, b) => (maandVan(b.datum) < m ? maandVan(b.datum) : m), dezeMaand)
+  return Array.from({ length: 12 }, (_, i) => `${jaar}-${String(i + 1).padStart(2, '0')}`)
+    .filter((m) => m >= eerste && m <= dezeMaand)
+    .map((maand) => ({ maand, totaal: optellen(inPeriode(bonnen, maand)) }))
+}
+
+/** Gemiddelde van de afgelopen maanden; de lopende maand telt niet mee. null als er nog geen twee zijn. */
+export function gemiddeldePerMaand(maanden: MaandTotaal[], dezeMaand: string): number | null {
+  const vol = maanden.filter((m) => m.maand < dezeMaand)
+  return vol.length < 2 ? null : rond(vol.reduce((s, m) => s + m.totaal, 0) / vol.length)
 }
 
 export interface MaandGroep {
