@@ -13,9 +13,11 @@ export interface Product {
   groep: string
   prijs: number
   per: { prijs: number; maat: Maat }
+  /** het stuk van het fotoadres dat per product verschilt, zie `fotoAdres` */
+  foto?: string
 }
 
-type Rij = [id: string, merk: string, naam: string, inhoud: string, groep: number, prijs: number, perPrijs: number, maat: Maat]
+type Rij = [id: string, merk: string, naam: string, inhoud: string, groep: number, prijs: number, perPrijs: number, maat: Maat, foto?: string]
 
 /** Zoals bewaard in public/data/prijzen-<keten>.json: rijen in plaats van objecten, want het zijn er duizenden. */
 export interface Bestand {
@@ -37,11 +39,32 @@ export const MET_PRIJSLIJST: Record<string, string> = { Aldi: 'aldi', Colruyt: '
 /** Van deze winkels hebben we alleen Nederlandse prijzen. In België kunnen ze hoger of lager zijn, dus ze geven enkel een hint. */
 export const NEDERLANDS = new Set(['Albert Heijn'])
 
+/** Foto op de site van de winkel zelf. Van Albert Heijn hebben we er geen. */
+export function fotoAdres(keten: string, { foto }: Product): string | null {
+  if (!foto) return null
+  if (keten === 'Colruyt') return `https://static.colruytgroup.com/images/200x200/std.lang.all/${foto}.jpg`
+  if (keten === 'Aldi') return `https://s7g10.scene7.com/is/image/aldinord/${foto}?wid=200&fmt=webp-alpha`
+  return null
+}
+
+/** Pagina van het product op de site van de winkel. */
+export function productAdres(keten: string, { id }: Product): string | null {
+  if (id.startsWith('bon:')) return null
+  if (keten === 'Colruyt') return `https://www.colruyt.be/nl/producten/${id}`
+  if (keten === 'Aldi') return `https://www.aldi.be${id}`
+  if (keten === 'Albert Heijn') return `https://www.ah.be/producten/product/${id}`
+  return null
+}
+
 export function pakIn({ keten, bijgewerkt, producten }: Prijslijst): string {
   const groepen = [...new Set(producten.map((p) => p.groep))].sort()
   const rijen = producten
     .toSorted((a, b) => (a.id < b.id ? -1 : 1))
-    .map((p): Rij => [p.id, p.merk, p.naam, p.inhoud, groepen.indexOf(p.groep), p.prijs, p.per.prijs, p.per.maat])
+    .map((p): Rij => {
+      const rij: Rij = [p.id, p.merk, p.naam, p.inhoud, groepen.indexOf(p.groep), p.prijs, p.per.prijs, p.per.maat]
+      if (p.foto) rij.push(p.foto)
+      return rij
+    })
   return `{"keten":${JSON.stringify(keten)},"bijgewerkt":${JSON.stringify(bijgewerkt)},"groepen":${JSON.stringify(groepen)},"producten":[\n${rijen
     .map((r) => JSON.stringify(r))
     .join(',\n')}\n]}\n`
@@ -51,8 +74,8 @@ export function pakUit({ keten, bijgewerkt, groepen, producten }: Bestand): Prij
   return {
     keten,
     bijgewerkt,
-    producten: producten.map(([id, merk, naam, inhoud, g, prijs, perPrijs, maat]) => ({
-      id, merk, naam, inhoud, groep: groepen[g], prijs, per: { prijs: perPrijs, maat },
+    producten: producten.map(([id, merk, naam, inhoud, g, prijs, perPrijs, maat, foto]) => ({
+      id, merk, naam, inhoud, groep: groepen[g], prijs, per: { prijs: perPrijs, maat }, ...(foto && { foto }),
     })),
   }
 }

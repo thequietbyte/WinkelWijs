@@ -150,18 +150,21 @@ footer { margin-top: 1.5rem; padding: 0 .5rem; font-size: .875rem; color: var(--
 .bespaarkop strong { display: block; font: 700 1.625rem/1.15 var(--kopletter); }
 .besparen > * + * { margin-top: .875rem; }
 .tipkaart { padding: .875rem .5rem .25rem 1rem; }
-.tipkaart > h2 { font: 600 1.0625rem/1.25 'Figtree Variable', system-ui, sans-serif; overflow-wrap: anywhere; }
-.tipkaart > .sub { padding-bottom: .625rem; font-size: .9375rem; }
-.optie { display: grid; grid-template-columns: 30px minmax(0, 1fr) 40px; column-gap: .625rem; align-items: center; min-height: 60px; padding: .5rem 0; border-top: 1px solid var(--lijn); }
+.gekocht { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: .625rem; align-items: center; padding: 0 .5rem .625rem 0; }
+.gekocht > :only-child { grid-column: 1 / -1; }
+.foto { width: 56px; height: 56px; object-fit: contain; border-radius: 8px; background: #fff; }
+.foto.leeg { display: grid; place-items: center; background: none; }
+.tipkaart a { color: inherit; text-decoration: underline; text-decoration-color: var(--lijn); text-underline-offset: 3px; }
+.tipkaart h2 { font: 600 1.0625rem/1.25 'Figtree Variable', system-ui, sans-serif; overflow-wrap: anywhere; }
+.tipkaart .sub { font-size: .9375rem; }
+.optie { display: grid; grid-template-columns: 56px minmax(0, 1fr) 40px; column-gap: .625rem; align-items: center; min-height: 60px; padding: .5rem 0; border-top: 1px solid var(--lijn); }
 .optie .naam strong { font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
 .optie .naam small { font-size: .875rem; }
 .optieprijs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .1875rem .5rem; margin-top: .1875rem; }
 .optie .kaal { width: 40px; color: var(--zacht); }
 .winst { padding: .1875rem .5rem; border-radius: 13px; background: var(--groen-tint); color: var(--groen); font-size: .875rem; font-weight: 600; white-space: nowrap; }
-.winst.duurder { background: none; color: var(--zacht); padding-inline: 0; }
 .optie .soort { font-weight: 600; color: var(--groen); }
-.controleer { padding: .375rem 0; font-size: .875rem; font-weight: 600; color: var(--groen); text-decoration: underline; }
-.besparen > .tussenkop { margin-top: 1.75rem; font: 700 1.25rem/1.2 var(--kopletter); }
+.tipkaart .controleer { padding: .375rem 0; font-size: .875rem; font-weight: 600; color: var(--groen); text-decoration: underline; }
 .link { text-decoration: underline; }
 
 /* Scannen */

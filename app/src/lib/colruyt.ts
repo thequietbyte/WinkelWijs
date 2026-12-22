@@ -7,6 +7,7 @@ export interface ColruytRuw {
   content?: string
   commercialArticleNumber: string
   topCategoryName?: string
+  thumbNail?: string
   isPriceAvailable?: boolean
   price?: { basicPrice?: number; measurementUnit?: string; measurementUnitPrice?: number }
 }
@@ -21,8 +22,9 @@ export function leesColruyt(ruw: ColruytRuw[]): Product[] {
     const merk = p.brand?.trim() ?? ''
     const volledig = p.LongName.replace(/\s+/g, ' ').trim()
     const naam = merk && volledig.toLowerCase().startsWith(merk.toLowerCase()) ? volledig.slice(merk.length).trim() : volledig
+    const foto = /std\.lang\.all\/(.+)\.jpg$/.exec(p.thumbNail ?? '')?.[1]
     // De inhoud staat al achteraan in de naam.
-    return [{ id: p.commercialArticleNumber, merk, naam: naam || volledig, inhoud: '', groep: p.topCategoryName ?? '', prijs: basicPrice, per: { prijs: measurementUnitPrice, maat } }]
+    return [{ id: p.commercialArticleNumber, merk, naam: naam || volledig, inhoud: '', groep: p.topCategoryName ?? '', prijs: basicPrice, per: { prijs: measurementUnitPrice, maat }, ...(foto && { foto }) }]
   })
 }
 

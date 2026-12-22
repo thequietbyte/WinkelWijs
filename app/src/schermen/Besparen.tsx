@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { euro, rond } from '../lib/bedrag'
 import type { Bon } from '../lib/bonnen'
-import { haalPrijslijst, MET_PRIJSLIJST, NEDERLANDS, type Maat, type Prijslijst } from '../lib/prijslijst'
+import { fotoAdres, haalPrijslijst, MET_PRIJSLIJST, NEDERLANDS, productAdres, type Maat, type Prijslijst, type Product } from '../lib/prijslijst'
 import { adres } from '../lib/route'
-import { bewaarAfgewezen, heeftTip, laadAfgewezen, laatsteAankopen, maakCatalogus, optieSleutel, voordeel, zoekTips, type Aanbod, type Optie, type Tip } from '../lib/tips'
+import { bewaarAfgewezen, laadAfgewezen, laatsteAankopen, maakCatalogus, optieSleutel, voordeel, zoekTips, type Aanbod, type Optie, type Tip } from '../lib/tips'
 import { Kruis } from '../onderdelen/Iconen'
 import { Kop } from '../onderdelen/Kop'
 import { WinkelIcoon } from '../onderdelen/WinkelIcoon'
@@ -20,30 +20,44 @@ const SOORT: Record<Optie['soort'], string> = {
   zelfde: 'Zelfde artikel', verpakking: 'Zelfde artikel, andere verpakking', merk: 'Ander merk', type: 'Ander type',
 }
 
-function Verschil({ minder }: { minder: number }) {
-  if (Math.abs(minder) < 0.05) return <span className="winst duurder">zelfde prijs</span>
-  return minder > 0 ? <span className="winst">{euro(minder)} minder</span> : <span className="winst duurder">{euro(-minder)} meer</span>
+/** De foto van de winkel, of het winkelicoon als er geen is of als ze niet laadt. */
+function Foto({ keten, product }: { keten: string; product: Product }) {
+  const [mislukt, setMislukt] = useState(false)
+  const src = fotoAdres(keten, product)
+  if (!src || mislukt) return <span className="foto leeg"><WinkelIcoon winkel={{ id: keten, keten }} maat={30} /></span>
+  // Zonder referrer: de winkel hoeft niet te weten vanwaar je kijkt.
+  return <img className="foto" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setMislukt(true)} />
+}
+
+function ProductLink({ keten, product, naam }: { keten: string; product: Product; naam: string }) {
+  const href = productAdres(keten, product)
+  return href ? <a href={href} target="_blank" rel="noreferrer" aria-label={`${naam}, bekijk bij ${keten}`}>{naam}</a> : naam
 }
 
 /** Eén artikel dat je koopt, met daaronder hetzelfde artikel elders en een vervanger. */
 function TipKaart({ tip: { aankoop, opties }, weg }: { tip: Tip; weg: (aanbod: Aanbod) => void }) {
   return (
     <section className="kaart tipkaart">
-      <h2>{aankoop.naam}</h2>
-      <p className="sub">
-        {aankoop.product ? `Nu ${perMaat(aankoop.per)} bij ${aankoop.winkelNaam}` : `${perMaat(aankoop.per)} bij ${aankoop.winkelNaam} op ${dag(aankoop.datum)}`}
-      </p>
+      <div className="gekocht">
+        {aankoop.product && <Foto keten={aankoop.keten} product={aankoop.product} />}
+        <div>
+          <h2>{aankoop.product ? <ProductLink keten={aankoop.keten} product={aankoop.product} naam={aankoop.naam} /> : aankoop.naam}</h2>
+          <p className="sub">
+            {aankoop.product ? `Nu ${perMaat(aankoop.per)} bij ${aankoop.winkelNaam}` : `${perMaat(aankoop.per)} bij ${aankoop.winkelNaam} op ${dag(aankoop.datum)}`}
+          </p>
+        </div>
+      </div>
       <ul>
         {opties.map(({ aanbod, soort, minder }) => (
           <li key={`${aanbod.keten}:${aanbod.id}`} className="optie">
-            <WinkelIcoon winkel={{ id: aanbod.keten, keten: aanbod.keten }} maat={30} />
+            <Foto keten={aanbod.keten} product={aanbod} />
             <span className="naam">
               <small className="soort">{SOORT[soort]}</small>
-              <strong>{productNaam(aanbod)}</strong>
+              <strong><ProductLink keten={aanbod.keten} product={aanbod} naam={productNaam(aanbod)} /></strong>
               {minder === null ? (
                 <span className="optieprijs">
                   <small>Misschien goedkoper bij {aanbod.keten}. We kennen alleen de Nederlandse prijs.</small>
-                  <a className="controleer" href={`https://www.ah.be/producten/product/${aanbod.id}`} target="_blank" rel="noreferrer">
+                  <a className="controleer" href={productAdres(aanbod.keten, aanbod) ?? undefined} target="_blank" rel="noreferrer">
                     Prijs bekijken op ah.be
                   </a>
                 </span>
@@ -54,7 +68,7 @@ function TipKaart({ tip: { aankoop, opties }, weg }: { tip: Tip; weg: (aanbod: A
                     {aanbod.per.maat !== 'verpakking' && ` (${perMaat(aanbod.per)})`}
                     {aanbod.bonDatum && `, je bon van ${dag(aanbod.bonDatum)}`}
                   </small>
-                  <Verschil minder={minder} />
+                  <span className="winst">{euro(minder)} minder</span>
                 </span>
               )}
             </span>
@@ -88,7 +102,7 @@ function usePrijslijsten(ketens: string, aan: boolean) {
   return staat?.ketens === ketens ? staat : null
 }
 
-/** Vergelijkt wat je koopt met hetzelfde artikel elders en met een goedkopere vervanger. Alles staat meteen open. */
+/** Waar je hetzelfde artikel goedkoper vindt, en welke vervanger goedkoper is. Alles staat meteen open. */
 export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: string[]; vandaag: string }) {
   const [afgewezen, setAfgewezen] = useState(() => laadAfgewezen())
   // Ook van winkels waar je kocht maar die je niet koos, willen we de prijs van nu kennen.
@@ -124,7 +138,6 @@ export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: s
   const kaart = (tip: Tip) => (
     <TipKaart key={tip.aankoop.sleutel} tip={tip} weg={(aanbod) => zet(new Set(afgewezen).add(optieSleutel(tip.aankoop, aanbod)))} />
   )
-  const goed = tips.filter((t) => !heeftTip(t))
   const totaal = rond(tips.reduce((s, t) => s + voordeel(t), 0))
   const zonderLijst = ketens.filter((k) => !(k in MET_PRIJSLIJST))
   return (
@@ -144,11 +157,9 @@ export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: s
         {prijzen && prijzen.mislukt.length > 0 && (
           <p className="intro" role="alert">De prijzen van {prijzen.mislukt.join(' en ')} zijn nu niet te laden. Probeer het straks opnieuw.</p>
         )}
-        {tips.length > 0 && <p className="sub">Het verschil voor evenveel als je de laatste keer kocht. Past iets niet? Haal het weg met het kruisje.</p>}
+        {tips.length > 0 && <p className="sub">Zoveel minder voor evenveel als je de laatste keer kocht. Past iets niet? Haal het weg met het kruisje. Tik op een naam om het artikel bij de winkel te bekijken.</p>}
 
-        {tips.filter(heeftTip).map(kaart)}
-        {goed.length > 0 && <h2 className="tussenkop">Elders niet goedkoper</h2>}
-        {goed.map(kaart)}
+        {tips.map(kaart)}
 
         {prijzen && tips.length === 0 && prijzen.mislukt.length === 0 && (
           <p className="intro">Geen tips op dit moment. Voeg meer bonnetjes toe, dan kunnen we meer vergelijken.</p>
