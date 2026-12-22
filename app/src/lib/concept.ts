@@ -10,6 +10,7 @@ export interface ConceptRegel {
   eenheid: Eenheid
   prijs: string
   twijfel: boolean
+  nr?: string
 }
 
 /** Een bon die nog nagekeken wordt. */
@@ -45,6 +46,7 @@ const naarConcept = (r: BonRegel & { twijfel?: boolean }): ConceptRegel => ({
   eenheid: r.eenheid,
   prijs: alsInvoer(r.prijs),
   twijfel: r.twijfel ?? false,
+  ...(r.nr && { nr: r.nr }),
 })
 
 export const leegConcept = (winkelId: string, datum: string): Concept => ({
@@ -87,5 +89,5 @@ export function leesRegel(r: ConceptRegel): BonRegel | null {
   const prijs = leesGetal(r.prijs)
   const naam = r.naam.trim()
   if (!naam || aantal === null || aantal <= 0 || prijs === null) return null
-  return { naam, aantal, eenheid: r.eenheid, prijs }
+  return { naam, aantal, eenheid: r.eenheid, prijs, ...(r.nr && { nr: r.nr }) }
 }

@@ -240,3 +240,10 @@ progress::-moz-progress-bar { background: var(--groen); }
 .menu-scan { flex: none; width: 72px; height: 72px; border-radius: 50%; background: var(--groen); color: #fff; box-shadow: 0 6px 22px #0f4b374d; }
 .menu-scan[aria-current] { background: var(--geel); color: var(--inkt); }
 @media print { .menu { display: none; } }
+
+/* Inhoud van een artikel vragen */
+.inhoudvraag { padding: .875rem 1rem .25rem; }
+.inhoudvraag h3 { margin: 0; font: 600 1.0625rem/1.25 'Figtree Variable', system-ui, sans-serif; overflow-wrap: anywhere; }
+.inhoudvraag .invoer { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem auto; gap: .5rem; margin-top: .625rem; }
+.inhoudvraag input, .inhoudvraag select { width: 100%; min-width: 0; height: 48px; padding: 0 .625rem; border: 1px solid var(--veld); border-radius: 12px; background: #fff; font-size: 1rem; }
+.inhoudvraag .knop { width: auto; min-height: 48px; margin: 0; padding: 0 1rem; }

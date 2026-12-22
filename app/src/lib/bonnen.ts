@@ -9,6 +9,8 @@ export interface BonRegel {
   eenheid: Eenheid
   /** prijs per stuk of per kg; negatief bij korting */
   prijs: number
+  /** artikelnummer op de bon van Colruyt; hetzelfde als in de prijslijst */
+  nr?: string
 }
 
 /** Naam en adres worden mee bewaard, zodat oude bonnen kloppen ook als een winkel later verdwijnt. */

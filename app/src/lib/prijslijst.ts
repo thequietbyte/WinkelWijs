@@ -17,9 +17,11 @@ export interface Product {
   per: { prijs: number; maat: Maat }
   /** het stuk van het fotoadres dat per product verschilt, zie `fotoAdres` */
   foto?: string
+  /** prijs per verpakking als je er minstens `aantal` neemt */
+  vanaf?: { aantal: number; prijs: number }
 }
 
-type Rij = [id: string, merk: string, naam: string, inhoud: string, groep: number, prijs: number, perPrijs: number, maat: Maat, foto?: string]
+type Rij = [id: string, merk: string, naam: string, inhoud: string, groep: number, prijs: number, perPrijs: number, maat: Maat, foto?: string, vanafAantal?: number, vanafPrijs?: number]
 
 /** Zoals bewaard in public/data/prijzen-<keten>.json: rijen in plaats van objecten, want het zijn er duizenden. */
 export interface Bestand {
@@ -73,7 +75,8 @@ export function pakIn({ keten, bijgewerkt, producten }: Prijslijst): string {
     .toSorted((a, b) => (a.id < b.id ? -1 : 1))
     .map((p): Rij => {
       const rij: Rij = [p.id, p.merk, p.naam, p.inhoud, groepen.indexOf(p.groep), p.prijs, p.per.prijs, p.per.maat]
-      if (p.foto) rij.push(p.foto)
+      if (p.foto || p.vanaf) rij.push(p.foto ?? '')
+      if (p.vanaf) rij.push(p.vanaf.aantal, p.vanaf.prijs)
       return rij
     })
   return `{"keten":${JSON.stringify(keten)},"bijgewerkt":${JSON.stringify(bijgewerkt)},"groepen":${JSON.stringify(groepen)},"producten":[\n${rijen
@@ -85,8 +88,9 @@ export function pakUit({ keten, bijgewerkt, groepen, producten }: Bestand): Prij
   return {
     keten,
     bijgewerkt,
-    producten: producten.map(([id, merk, naam, inhoud, g, prijs, perPrijs, maat, foto]) => ({
+    producten: producten.map(([id, merk, naam, inhoud, g, prijs, perPrijs, maat, foto, vanafAantal, vanafPrijs]) => ({
       id, merk, naam, inhoud, groep: groepen[g], prijs, per: { prijs: perPrijs, maat }, ...(foto && { foto }),
+      ...(vanafAantal && vanafPrijs && { vanaf: { aantal: vanafAantal, prijs: vanafPrijs } }),
     })),
   }
 }

@@ -89,6 +89,29 @@ describe('ontleedBon', () => {
       expect(bonTotaal(bon)).toBe(23.02)
     })
   })
+  describe('lijst met artikelnummers op een foto', () => {
+    const uit = (...rijen: string[]) => lees(['T Art.Nr Benaming Hoev. Eenhprijs Bedrag', ...rijen].join('\n')).regels.map((r) => [r.nr, r.naam, r.aantal, r.prijs, r.twijfel])
+    it('bewaart het artikelnummer', () => {
+      expect(uit('A 41517 MONSTER blik 50cl 12 1,29 15,48')).toEqual([['41517', 'MONSTER blik 50cl', 12, 1.29, false]])
+    })
+    it('rekent het aantal uit als dat cijfer wegviel', () => {
+      expect(uit('33575 CHIPS Naturel 275g 2,15 2,15', '4 14752 MELK halfvol 1L 0,99 1,98', 'A 1298 KAAS jong 8x35g l 4,78 4,78')).toEqual([
+        ['33575', 'CHIPS Naturel 275g', 1, 2.15, false],
+        ['14752', 'MELK halfvol 1L', 2, 0.99, false],
+        ['1298', 'KAAS jong 8x35g', 1, 4.78, false],
+      ])
+    })
+    it('vraagt na te kijken als de prijs per stuk niet klopt', () => {
+      expect(uit('A 45787 WORTELEN tijm 450g 9,99 5,99')).toEqual([['45787', 'WORTELEN tijm 450g', 1, 5.99, true]])
+    })
+    it('leest door na een naam met "total" of "punten"', () => {
+      expect(uit('A 111222 COLGATE TOTAL whitening 75ml 1 4,29 4,29', 'A 5678 BONI asperge punten 190g 1 2,27 2,27', 'A 1234 Melk 1 1,00 1,00')).toHaveLength(3)
+    })
+  })
+  it('ziet "Total" alleen vooraan als totaal', () => {
+    expect(lees('COLGATE TOTAL 75ML 3,85\nMELK 1,00\nTOTAL EUR 4,85')).toMatchObject({ totaal: 4.85, regels: [{ prijs: 3.85 }, { prijs: 1 }] })
+    expect(lees('MELK 1,00\nTOTAL 1,00').totaal).toBe(1)
+  })
   it('duidt slecht leesbare regels aan', () => {
     const { regels } = ontleedBon([{ tekst: 'Speculaas 1,89', zekerheid: 40 }], nu)
     expect(regels[0].twijfel).toBe(true)

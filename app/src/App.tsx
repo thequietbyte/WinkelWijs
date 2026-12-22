@@ -4,9 +4,11 @@ import { andereWinkels, herkenAndere, teltMee } from './lib/andere'
 import { kiesWinkel, ontleedBon, type TekstRegel } from './lib/bonlezer'
 import { bewaarBonnen, laadBonnen, maandVan, vandaag, type Bon, type BonRegel, type BonWinkel } from './lib/bonnen'
 import { conceptVanBon, conceptVanLezing, leegConcept, type Concept } from './lib/concept'
+import { bewaarInhouden, laadInhouden } from './lib/inhouden'
 import { bewaar, laad, zonderPlaatsen, type Instellingen } from './lib/opslag'
 import { usePromos } from './lib/usePromos'
 import { adres, ga, useRoute } from './lib/route'
+import type { Inhouden } from './lib/tips'
 import { zetBezig } from './lib/vernieuwen'
 import { haalWinkels, type Winkel } from './lib/winkels'
 import { Menu, type Tab } from './onderdelen/Menu'
@@ -79,9 +81,14 @@ export default function App() {
   )
 
   const nu = vandaag()
+  const [inhouden, setInhouden] = useState(laadInhouden)
+  const zetInhouden = (i: Inhouden) => {
+    setInhouden(i)
+    bewaarInhouden(i)
+  }
   const { meetellen } = instellingen
   const spaarBonnen = useMemo(() => bonnen.filter((b) => teltMee(b.winkel.id, meetellen)), [bonnen, meetellen])
-  const promos = usePromos(spaarBonnen, eigenKetens, nu)
+  const promos = usePromos(spaarBonnen, inhouden, eigenKetens, nu)
 
   const winkelScherm = (knop: string, klaar: () => void, terug: () => void) => (
     <KiesWinkels
@@ -212,7 +219,7 @@ export default function App() {
     )
   } else if (scherm === 'besparen') {
     tab = 'besparen'
-    inhoud = <Besparen bonnen={spaarBonnen} ketens={eigenKetens} vandaag={nu} />
+    inhoud = <Besparen bonnen={spaarBonnen} inhouden={inhouden} opInhouden={zetInhouden} ketens={eigenKetens} vandaag={nu} />
   } else if (scherm === 'promos') {
     tab = 'promos'
     const buurt = [...new Set(winkels.flatMap((w) => w.keten ?? []))].filter((k) => !eigenKetens.includes(k))

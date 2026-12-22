@@ -81,7 +81,14 @@ const RE_KOLOMMEN = new RegExp(
 const RE_AANTAL_VOORAAN = new RegExp(`^(\\d{1,3})\\s+(.*?\\S)\\s+€?\\s*(${EENHEIDSPRIJS})\\s+€?\\s*(${BEDRAG})${EINDE}`)
 
 const RE_SUBTOTAAL = /sub\s*-?\s*tota+l/i
-const RE_TOTAAL = /\b(tota+l|te\s+betalen|total|à\s+payer)\b/i
+/** "Total" telt alleen vooraan: anders is het een naam, zoals "Colgate Total". */
+const RE_TOTAAL = /\b(tota{2,}l|te\s+betalen|à\s+payer)\b|^\W*total(?=\s*(?:EUR|€|TTC|général|:|-?\d|$))/i
+/** "A 41517 MONSTER Zero": in een lijst met kolommen is dat altijd een artikel. De letter leest een foto soms verkeerd. */
+const RE_ARTIKELNR = /^(?:\S\s+)?(\d{4,6})\s+(?=[^\d\s])/
+/** Een aantal van 1 leest een foto soms als een letter. */
+const RE_EEN = /\s[lI|]\s+(?=\d{1,4}[.,]\d{2,3}\s+\d{1,4}[.,]\d{2}\s*$)/
+const RE_TWEE_BEDRAGEN = new RegExp(`\\s${EENHEIDSPRIJS}\\s+${BEDRAG}$`)
+const RE_PRIJS_ACHTERAAN = new RegExp(`\\s+(${EENHEIDSPRIJS})$`)
 const RE_GEEN_ARTIKEL =
   /\b(bancontact|maestro|visa|mastercard|payconiq|contant|cash|wisselgeld|terug|btw|tva|kassa|ticket|klantenkaart|kaartnr|punten|tel|iban|www|aantal artikelen|afronding|betaald)\b/i
 /** Kopregel van de artikellijst; alles daarboven is adres, reclame en openingsuren. */
@@ -139,6 +146,35 @@ export function leesKeten(tekst: string): string | null {
   return KETENS.find((k) => woorden.includes(` ${k.toLowerCase()} `)) ?? null
 }
 
+/** "NAAM 2 1,05 2,10", als de som klopt. */
+function metKolommen(tekst: string, twijfel: boolean): GelezenRegel | null {
+  const m = RE_KOLOMMEN.exec(tekst)
+  if (!m || !isNaam(m[1])) return null
+  const [aantal, prijs, som] = [m[2], m[3], m[4]].map(naarGetal)
+  return klopt(aantal, prijs, som) ? { naam: schoneNaam(m[1]), aantal, eenheid: /[.,]/.test(m[2]) ? 'kg' : 'stuk', prijs, twijfel } : null
+}
+
+/**
+ * Een artikel uit een lijst met kolommen. Op een foto valt het losse cijfer van het aantal vaak weg:
+ * "Melk 1L 0,99 1,98". De prijs per stuk hoort dan niet bij de naam, en het aantal volgt uit de twee bedragen.
+ */
+function leesKolommen(tekst: string, twijfel: boolean): GelezenRegel | null {
+  const volledig = metKolommen(tekst, twijfel)
+  if (volledig) return volledig
+  const eind = RE_EIND_BEDRAG.exec(tekst)
+  if (!eind) return null
+  const voor = tekst.slice(0, eind.index)
+  const per = RE_PRIJS_ACHTERAAN.exec(voor)
+  const naam = per ? voor.slice(0, per.index) : voor
+  if (!isNaam(naam)) return null
+  const som = naarGetal(eind[1])
+  const regel = { naam: schoneNaam(naam), aantal: 1, eenheid: 'stuk' as const, prijs: som, twijfel }
+  if (!per || per[1] === eind[1]) return regel
+  const prijs = naarGetal(per[1])
+  const aantal = Math.round(som / prijs)
+  return aantal > 0 && aantal < 100 && klopt(aantal, prijs, som) ? { ...regel, aantal, prijs } : { ...regel, twijfel: true }
+}
+
 /** Zoekt artikelen, datum, winkelketen en totaal in de tekst van een kassabon. */
 export function ontleedBon(tekstRegels: TekstRegel[], nu = new Date()): GelezenBon {
   const regels: GelezenRegel[] = []
@@ -149,15 +185,29 @@ export function ontleedBon(tekstRegels: TekstRegel[], nu = new Date()): GelezenB
   let losseNaam: { naam: string; twijfel: boolean } | null = null
   /** aantal zonder artikel; hoort bij de volgende regel */
   let losAantal: Pick<BonRegel, 'aantal' | 'eenheid' | 'prijs'> | null = null
+  /** onder een kopregel: elk artikel staat dan op één regel, met aantal, prijs per stuk en bedrag */
+  let kolommenlijst = false
 
   for (const { tekst: ruw, zekerheid } of tekstRegels) {
-    const tekst = ruw.trim().replace(/\s+/g, ' ')
+    let tekst = ruw.trim().replace(/\s+/g, ' ')
     const twijfel = zekerheid < MIN_ZEKERHEID
     if (!tekst || RE_SUBTOTAAL.test(tekst)) continue
     if (RE_LIJSTKOP.test(tekst)) {
       regels.length = 0
       losseNaam = losAantal = null
+      kolommenlijst = true
       continue
+    }
+    // Twee bedragen achteraan verraden de kolommen ook als de kopregel onleesbaar was.
+    const nr = kolommenlijst || RE_TWEE_BEDRAGEN.test(tekst) ? RE_ARTIKELNR.exec(tekst) : null
+    if (nr) {
+      tekst = tekst.slice(nr[0].length).replace(RE_EEN, ' 1 ')
+      const artikel = leesKolommen(tekst, twijfel)
+      if (artikel) {
+        regels.push({ ...artikel, nr: nr[1] })
+        losseNaam = losAantal = totaalKop = null
+        continue
+      }
     }
     if (RE_SAMENVATTING.test(tekst)) continue
 
@@ -205,15 +255,11 @@ export function ontleedBon(tekstRegels: TekstRegel[], nu = new Date()): GelezenB
       continue
     }
 
-    const kolommen = RE_KOLOMMEN.exec(tekst)
-    if (kolommen && isNaam(kolommen[1])) {
-      const [aantal, prijs, som] = [kolommen[2], kolommen[3], kolommen[4]].map(naarGetal)
-      if (klopt(aantal, prijs, som)) {
-        const eenheid = /[.,]/.test(kolommen[2]) ? 'kg' : 'stuk'
-        regels.push({ naam: schoneNaam(kolommen[1]), aantal, eenheid, prijs, twijfel })
-        losseNaam = null
-        continue
-      }
+    const kolommen = metKolommen(tekst, twijfel)
+    if (kolommen) {
+      regels.push(kolommen)
+      losseNaam = null
+      continue
     }
     const vooraan = RE_AANTAL_VOORAAN.exec(tekst)
     if (vooraan && isNaam(vooraan[2])) {

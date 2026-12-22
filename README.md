@@ -15,7 +15,7 @@ npm run build   # productiebuild (PWA)
 Nieuwe plaatsen of provincies toevoegen: `app/src/data/regios.json`.
 Winkelgegevens komen van OpenStreetMap. De GitHub Action "Winkels bijwerken" haalt ze elke week (en na elke wijziging aan `regios.json`) op en bewaart ze in `app/public/data/winkels.json`; de app gebruikt dat bestand en vraagt alleen ontbrekende plaatsen live op.
 
-Het scherm Besparen zoekt eerst hetzelfde artikel goedkoper in je andere winkels en daarna een goedkoper ander merk of type, in prijslijsten van je winkels. De GitHub Action "Prijzen bijwerken" vernieuwt die elke week in `app/public/data/prijzen-*.json`: Aldi van aldi.be, Colruyt uit de openbare bestanden van [colruyt-products-scraper](https://github.com/BelgianNoise/colruyt-products-scraper). Van Albert Heijn zijn er alleen Nederlandse prijzen ([checkjebon](https://github.com/supermarkt/checkjebon)); die verschillen in beide richtingen van de Belgische, dus ze geven enkel een hint zonder bedrag. Van andere winkels kennen we alleen de prijzen op je eigen bonnen.
+Het scherm Besparen zoekt eerst hetzelfde artikel goedkoper in je andere winkels en daarna een goedkoper ander merk of type, in prijslijsten van je winkels. De GitHub Action "Prijzen bijwerken" vernieuwt die in `app/public/data/prijzen-*.json`: elke week Aldi van aldi.be, elke dag Colruyt uit de openbare bestanden van [colruyt-products-scraper](https://github.com/BelgianNoise/colruyt-products-scraper). Van Albert Heijn zijn er alleen Nederlandse prijzen ([checkjebon](https://github.com/supermarkt/checkjebon)); die verschillen in beide richtingen van de Belgische, dus ze geven enkel een hint zonder bedrag. Van andere winkels kennen we alleen de prijzen op je eigen bonnen.
 
 ## Hoe de app werkt
 
@@ -23,6 +23,10 @@ Het scherm Besparen zoekt eerst hetzelfde artikel goedkoper in je andere winkels
 - Foto's van bonnetjes worden op het toestel zelf gelezen met Tesseract (`app/src/lib/ocr.ts`). Pdf's worden gelezen met pdf.js (`app/src/lib/pdf.ts`): zit er tekst in, dan wordt die gebruikt; is het een scan, dan leest Tesseract hem. `app/src/lib/bonlezer.ts` haalt er artikelen, datum, winkel en totaal uit. Bestanden worden niet verstuurd of bewaard.
 - `npm run dev` en `npm run build` kopiëren de bestanden van Tesseract en pdf.js eerst naar `app/public/ocr` (niet in git).
 - Bonnen staan in `localStorage` van de browser. Ze worden nog niet gedeeld tussen toestellen.
+
+## Artikelen herkennen
+
+Een artikel van een Colruyt-bon herkennen we aan zijn naam, aan het artikelnummer op de bon (hetzelfde als in de prijslijst) of, bij een slecht gelezen foto, aan een naam die er sterk op lijkt (`app/src/lib/herken.ts`). Zegt de bon niet hoeveel erin zit, dan vraagt Besparen het één keer (`inhouden.ts`). Wat op minstens twee bonnen van de laatste 120 dagen staat, krijgt een voordeel per maand.
 
 ## Andere winkels
 
@@ -36,7 +40,7 @@ Het scherm Promo's toont promoties op artikelen die op minstens twee bonnen staa
 | --- | --- | --- |
 | Aldi | aldi.be/aanbiedingen.html | prijs, korting, periode |
 | Lidl | lidl.be, weekacties | prijs, korting, periode, Lidl Plus |
-| Colruyt | openbare bestanden van colruyt-products-scraper | dat het in promotie is en tot wanneer, niet hoeveel korting |
+| Colruyt | openbare bestanden van colruyt-products-scraper | dat het in promotie is en tot wanneer; de korting alleen als de prijs lager is dan voor de promotie |
 
 Delhaize, Carrefour, Okay en Albert Heijn weren scripts; Spar en Jumbo hebben enkel een folder. Voor die winkels toont het scherm een link. In een andere winkel of van een ander merk tonen we een promo alleen als ze goedkoper is dan wat je nu betaalt.
 

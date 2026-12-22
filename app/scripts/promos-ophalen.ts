@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { leesAldiPromos } from '../src/lib/aldi.ts'
 import { vandaag } from '../src/lib/bonnen.ts'
-import { leesColruytPromos } from '../src/lib/colruyt.ts'
+import { gewonePrijzen, leesColruytPromos } from '../src/lib/colruyt.ts'
 import { leesLidl } from '../src/lib/lidl.ts'
 import type { Bestand } from '../src/lib/prijslijst.ts'
 import type { Promo, PromoBestand } from '../src/lib/promos.ts'
@@ -20,11 +20,31 @@ function groepenVanAldi(): (id: string) => string {
   return (id) => vanId.get(id) ?? ''
 }
 
+/** Hoeveel oude dagbestanden (elk 20 MB) we hoogstens ophalen. */
+const MAX_VROEGER = 4
+
+async function colruyt(): Promise<Promo[]> {
+  const { producten } = await haalColruyt()
+  // De meeste promoties beginnen op dezelfde dagen. Van die dagen zoeken we de prijs ervoor op.
+  const keren = new Map<string, number>()
+  for (const { begin } of leesColruytPromos(producten, nu)) if (begin) keren.set(begin, (keren.get(begin) ?? 0) + 1)
+  const vroeger = new Map<string, Map<string, number>>()
+  for (const [begin] of [...keren].sort((a, b) => b[1] - a[1]).slice(0, MAX_VROEGER)) {
+    try {
+      vroeger.set(begin, gewonePrijzen((await haalColruyt(begin)).producten))
+    } catch (e) {
+      // Dan kennen we de korting niet, de promotie zelf wel.
+      console.error(`Colruyt, prijzen van voor ${begin}: ${e instanceof Error ? e.message : e}`)
+    }
+  }
+  return leesColruytPromos(producten, nu, (id, begin) => vroeger.get(begin)?.get(id))
+}
+
 const winkels: Record<string, () => Promise<Promo[]>> = {
   // robots.txt van beide sites laat deze pagina toe.
   Aldi: async () => leesAldiPromos(await haal('https://www.aldi.be/aanbiedingen.html'), nu, groepenVanAldi()),
   Lidl: async () => leesLidl(await haal('https://www.lidl.be/c/nl-BE/aanbiedingen-deze-week/a10082242')),
-  Colruyt: async () => leesColruytPromos((await haalColruyt()).producten, nu),
+  Colruyt: colruyt,
 }
 
 let bestand: PromoBestand = { winkels: {} }

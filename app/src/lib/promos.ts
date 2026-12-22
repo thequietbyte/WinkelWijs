@@ -2,7 +2,7 @@
 
 import type { Bon } from './bonnen.ts'
 import type { Prijslijst, Product } from './prijslijst.ts'
-import { artikelSleutel, laatsteAankopen, maakCatalogus, metKorting, optieSleutel, zoekTips, type Aankoop, type Catalogus, type Optie } from './tips.ts'
+import { artikelSleutel, herken, laatsteAankopen, maakCatalogus, metKorting, optieSleutel, zoekTips, type Aankoop, type Catalogus, type Inhouden, type Optie } from './tips.ts'
 
 export interface Promo extends Omit<Product, 'per'> {
   keten: string
@@ -68,19 +68,19 @@ export function geldigePromos(bestand: PromoBestand, vandaag: string): Promo[] {
 /** Op zoveel verschillende bonnen moet een artikel staan om het vaak te noemen. */
 export const VAAK = 2
 
-export function vaakGekocht(bonnen: Bon[], catalogus: Catalogus): Aankoop[] {
+export function vaakGekocht(bonnen: Bon[], catalogus: Catalogus, inhouden: Inhouden = {}): Aankoop[] {
   const keren = new Map<string, number>()
   for (const b of bonnen) {
-    for (const naam of new Set(metKorting(b.regels).map((r) => artikelSleutel(r.regel.naam)))) keren.set(naam, (keren.get(naam) ?? 0) + 1)
+    for (const naam of new Set(metKorting(b.regels).map((r) => artikelSleutel(herken(r.regel, b.winkel.keten ?? b.winkel.naam, catalogus).naam)))) keren.set(naam, (keren.get(naam) ?? 0) + 1)
   }
-  return laatsteAankopen(bonnen, catalogus).filter((a) => (keren.get(artikelSleutel(a.naam)) ?? 0) >= VAAK)
+  return laatsteAankopen(bonnen, catalogus, inhouden).filter((a) => (keren.get(artikelSleutel(a.naam)) ?? 0) >= VAAK)
 }
 
 /* ---------- Promoties bij wat je koopt ---------- */
 
 export interface PromoTip {
   aankoop: Aankoop
-  promos: { promo: Promo; soort: Optie['soort'] }[]
+  promos: { promo: Promo; soort: Exclude<Optie['soort'], 'meer'> }[]
 }
 
 /**
@@ -106,7 +106,7 @@ export function zoekPromos(vaak: Aankoop[], promos: Promo[], ketens: string[], a
       aankoop,
       promos: opties.flatMap(({ aanbod, soort }) => {
         const promo = promoVan(aanbod)
-        return promo ? [{ promo, soort }] : []
+        return promo && soort !== 'meer' ? [{ promo, soort }] : []
       }),
     }))
     .sort((a, b) => Number(begint(a) > vandaag) - Number(begint(b) > vandaag) || isZelfde(b) - isZelfde(a))
