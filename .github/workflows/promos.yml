@@ -1,0 +1,56 @@
+name: Promoties bijwerken
+
+# Haalt elke ochtend de promoties van Aldi, Lidl en Colruyt op en bewaart ze in app/public/data/promos.json.
+# Cloudflare Pages deployt die commit daarna automatisch; de Android-app kijkt er elke dag naar.
+on:
+  schedule:
+    - cron: '20 5 * * *' # 06:20 Belgische tijd in de winter, 07:20 in de zomer
+  workflow_dispatch:
+  # Proef of de winkels nog te lezen zijn, zonder iets te bewaren.
+  pull_request:
+    paths:
+      - app/scripts/promos-ophalen.ts
+      - app/scripts/ophalen.ts
+      - app/src/lib/aldi.ts
+      - app/src/lib/lidl.ts
+      - app/src/lib/colruyt.ts
+      - .github/workflows/promos.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: promos-bijwerken-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  promos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: promos
+        run: npm run promos
+        continue-on-error: true
+      - name: Commit als er iets veranderd is
+        if: github.event_name != 'pull_request'
+        run: |
+          git add public/data/promos.json
+          if git diff --cached --quiet; then
+            echo "Geen wijzigingen"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Promoties bijgewerkt"
+          git pull --rebase
+          git push
+      - name: Meld het als een winkel niet gelukt is
+        if: steps.promos.outcome == 'failure'
+        run: exit 1

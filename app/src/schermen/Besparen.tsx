@@ -1,37 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { euro, rond } from '../lib/bedrag'
 import type { Bon } from '../lib/bonnen'
-import { fotoAdres, haalPrijslijst, MET_PRIJSLIJST, NEDERLANDS, productAdres, type Maat, type Prijslijst, type Product } from '../lib/prijslijst'
+import { haalPrijslijst, MET_PRIJSLIJST, NEDERLANDS, productAdres, productNaam, type Maat, type Prijslijst } from '../lib/prijslijst'
 import { adres } from '../lib/route'
 import { bewaarAfgewezen, laadAfgewezen, laatsteAankopen, maakCatalogus, optieSleutel, voordeel, zoekTips, type Aanbod, type Optie, type Tip } from '../lib/tips'
+import { Foto, ProductLink } from '../onderdelen/Artikel'
 import { Kruis } from '../onderdelen/Iconen'
 import { Kop } from '../onderdelen/Kop'
-import { WinkelIcoon } from '../onderdelen/WinkelIcoon'
 
 const dag = (datum: string) => new Date(datum).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long' })
 const perMaat = (p: { prijs: number; maat: Maat }) => (p.maat === 'verpakking' ? euro(p.prijs) : `${euro(p.prijs)} per ${p.maat}`)
-const productNaam = ({ merk, naam, inhoud }: Aanbod) => {
-  const metMerk = merk && !naam.toLowerCase().startsWith(merk.toLowerCase()) ? `${merk} ${naam}` : naam
-  // Aldi vermeldt de inhoud apart, soms ook al in de naam.
-  return inhoud && !metMerk.includes(inhoud) ? `${metMerk}, ${inhoud}` : metMerk
-}
 
 const SOORT: Record<Optie['soort'], string> = {
   zelfde: 'Zelfde artikel', verpakking: 'Zelfde artikel, andere verpakking', merk: 'Ander merk', type: 'Ander type',
-}
-
-/** De foto van de winkel, of het winkelicoon als er geen is of als ze niet laadt. */
-function Foto({ keten, product }: { keten: string; product: Product }) {
-  const [mislukt, setMislukt] = useState(false)
-  const src = fotoAdres(keten, product)
-  if (!src || mislukt) return <span className="foto leeg"><WinkelIcoon winkel={{ id: keten, keten }} maat={30} /></span>
-  // Zonder referrer: de winkel hoeft niet te weten vanwaar je kijkt.
-  return <img className="foto" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setMislukt(true)} />
-}
-
-function ProductLink({ keten, product, naam }: { keten: string; product: Product; naam: string }) {
-  const href = productAdres(keten, product)
-  return href ? <a href={href} target="_blank" rel="noreferrer" aria-label={`${naam}, bekijk bij ${keten}`}>{naam}</a> : naam
 }
 
 /** Eén artikel dat je koopt, met daaronder hetzelfde artikel elders en een vervanger. */

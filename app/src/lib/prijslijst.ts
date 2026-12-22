@@ -42,20 +42,29 @@ export const MET_PRIJSLIJST: Record<string, string> = { Aldi: 'aldi', Colruyt: '
 export const NEDERLANDS = new Set(['Albert Heijn'])
 
 /** Foto op de site van de winkel zelf. Van Albert Heijn hebben we er geen. */
-export function fotoAdres(keten: string, { foto }: Product): string | null {
+export function fotoAdres(keten: string, { foto }: Pick<Product, 'foto'>): string | null {
   if (!foto) return null
   if (keten === 'Colruyt') return `https://static.colruytgroup.com/images/200x200/std.lang.all/${foto}.jpg`
   if (keten === 'Aldi') return `https://s7g10.scene7.com/is/image/aldinord/${foto}?wid=200&fmt=webp-alpha`
+  if (keten === 'Lidl') return foto
   return null
 }
 
 /** Pagina van het product op de site van de winkel. */
-export function productAdres(keten: string, { id }: Product): string | null {
+export function productAdres(keten: string, { id }: Pick<Product, 'id'>): string | null {
   if (id.startsWith('bon:')) return null
   if (keten === 'Colruyt') return `https://www.colruyt.be/nl/producten/${id}`
   if (keten === 'Aldi') return `https://www.aldi.be${id}`
+  if (keten === 'Lidl') return `https://www.lidl.be${id}`
   if (keten === 'Albert Heijn') return `https://www.ah.be/producten/product/${id}`
   return null
+}
+
+/** Merk, naam en inhoud, zonder iets twee keer te zeggen. */
+export const productNaam = ({ merk, naam, inhoud }: Pick<Product, 'merk' | 'naam' | 'inhoud'>) => {
+  const metMerk = merk && !naam.toLowerCase().startsWith(merk.toLowerCase()) ? `${merk} ${naam}` : naam
+  // Aldi vermeldt de inhoud apart, soms ook al in de naam.
+  return inhoud && !metMerk.includes(inhoud) ? `${metMerk}, ${inhoud}` : metMerk
 }
 
 export function pakIn({ keten, bijgewerkt, producten }: Prijslijst): string {

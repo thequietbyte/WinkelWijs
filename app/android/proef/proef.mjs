@@ -26,6 +26,16 @@ async function tot(wat, test, max = 60_000) {
 const foto = (naam) => writeFileSync(join(HIER, 'uit', `${naam}.png`), adb('exec-out', 'screencap', '-p'))
 const voorgrond = () => sh('dumpsys activity activities | grep -E "ResumedActivity" | head -1; true')
 
+/** Tikt op iets buiten de app (een vraag of melding van Android) waarvan de tekst past. */
+function tikOp(patroon) {
+  const xml = sh('uiautomator dump /data/local/tmp/ui.xml >/dev/null; cat /data/local/tmp/ui.xml')
+  const knoop = [...xml.matchAll(/text="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].find((m) => patroon.test(m[1]))
+  if (!knoop) return false
+  const [x1, y1, x2, y2] = knoop.slice(2).map(Number)
+  sh(`input tap ${(x1 + x2) >> 1} ${(y1 + y2) >> 1}`)
+  return true
+}
+
 let ws, nr
 const lopend = new Map()
 async function verbind() {
@@ -69,7 +79,15 @@ foto('1-plaatsen')
 await klik('label', 'Beringen')
 await klik('button', 'Verder')
 await tot('winkels geladen', async () => (await tekst()).includes('Colruyt'))
-await tot('winkels komen van de site', () => js(`caches.open('gegevens').then((c) => c.keys()).then((k) => k.length > 0)`))
+// Een pas gestarte emulator heeft soms nog geen internet. De app vraagt de winkels één keer, dus dan opnieuw openen.
+const vanSite = () => js(`caches.open('gegevens').then((c) => c.match('https://winkelwijs.pages.dev/data/winkels.json')).then((r) => !!r)`)
+await tot('winkels komen van de site', async () => {
+  for (let i = 0; i < 20; i++, await wacht(500)) if (await vanSite()) return true
+  await js('location.reload()')
+  await wacht(2000)
+  return false
+}, 180_000)
+await tot('winkels staan er', async () => (await tekst()).includes('Colruyt'))
 await klik('label', 'ALDI').catch(() => klik('label', 'Aldi'))
 await klik('button', 'Klaar')
 await tot('uitgaven', () => js(`location.hash.includes('uitgaven')`))
@@ -109,6 +127,45 @@ if (await js(`!!document.querySelector('a[target=_blank]')`)) {
   })
   if (!(await js('location.hash')).includes('besparen')) throw new Error('De app is haar scherm kwijt')
 }
+
+await klik('a', 'Promo')
+await tot('promo’s geladen', async () => /geen promo|je koopt vaak/i.test(await tekst()) || js(`!!document.querySelector('.promokaart')`))
+await klik('.schakel')
+await tot('Android vraagt toestemming voor meldingen', () => tikOp(/^(Allow|Toestaan)$/))
+await tot('melding staat aan', () => js(`document.querySelector('.schakel').checked`))
+await wacht(500)
+foto('4-promos')
+// Doe alsof iets wat nu bij Aldi in promotie is, al twee keer gekocht is. Niet via het scherm Promo's, want wat je daar ziet wordt niet meer gemeld.
+await js(`location.hash = '#/uitgaven'`)
+const gekocht = await js(`(async () => {
+  const r = (await (await caches.open('gegevens')).match('https://winkelwijs.pages.dev/data/promos.json')) ?? (await fetch('/data/promos.json'))
+  const nu = new Date().toISOString().slice(0, 10)
+  const p = (await r.json()).winkels.Aldi.promos.find((p) => p.label && p.begin <= nu && (!p.einde || p.einde >= nu))
+  const naam = (p.merk + ' ' + p.naam).trim()
+  const bonnen = JSON.parse(localStorage['winkelwijs.bonnen.v1'])
+  const winkel = { id: 'proef', naam: 'ALDI', keten: 'Aldi', adres: '' }
+  for (const dag of ['01', '08']) bonnen.push({ id: 'proef' + dag, winkel, datum: '2026-01-' + dag, regels: [{ naam, aantal: 1, eenheid: 'stuk', prijs: p.prijs }] })
+  localStorage['winkelwijs.bonnen.v1'] = JSON.stringify(bonnen)
+  return naam
+})()`)
+console.log('In promotie:', gekocht)
+await js('location.reload()')
+await tot('teller bij Promo’s', () => js(`!!document.querySelector('.teller')`))
+await wacht(500)
+await js(`Capacitor.Plugins.PromoWacht?.kijkNu() ?? Capacitor.nativePromise('PromoWacht', 'kijkNu', {})`)
+sh('input keyevent HOME')
+await tot('melding verschijnt', () => /vaak koopt/.test(sh(`dumpsys notification --noredact | grep -A 40 "pkg=${APP}"`)))
+sh('cmd statusbar expand-notifications')
+await wacht(2000)
+foto('4-melding')
+await tot('tik op de melding opent Promo’s', async () => {
+  tikOp(/vaak koopt/)
+  await wacht(1500)
+  return voorgrond().includes(APP) && (await js('location.hash')) === '#/promos'
+})
+await tot('promo staat op het scherm', () => js(`!!document.querySelector('.promokaart')`))
+await wacht(1500)
+foto('4-promokaart')
 
 await klik('a', 'Scan')
 await wacht(1000)

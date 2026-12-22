@@ -8,6 +8,9 @@ on:
       - app/android/**
       - app/capacitor.config.ts
       - app/src/lib/toestel.ts
+      - app/src/lib/wacht.ts
+      - app/src/lib/melding.ts
+      - app/src/wacht-app.ts
       - .github/workflows/android.yml
   workflow_dispatch:
 

@@ -1,8 +1,13 @@
 import { useState } from 'react'
 import { euro } from '../lib/bedrag'
+import { andereWinkel, isAndere, teltMee } from '../lib/andere'
 import { bonTotaal, zoekDubbel, type Bon, type BonRegel, type BonWinkel } from '../lib/bonnen'
 import { isLeeg, legeRegel, leesRegel, type Concept, type ConceptRegel } from '../lib/concept'
 import { Kruis } from '../onderdelen/Iconen'
+import { Schakelaar } from '../onderdelen/Schakelaar'
+
+/** keuze in de lijst om zelf een naam in te vullen */
+const NIEUW = 'nieuw'
 
 interface Props {
   concept: Concept
@@ -14,15 +19,22 @@ interface Props {
   winkels: BonWinkel[]
   /** id van de winkel die we voorstellen; komt soms pas als de winkels geladen zijn */
   voorstel: string
+  /** keuzes per winkel, zie `teltMee` */
+  meetellen: Record<string, boolean>
   vandaag: string
   opslagFout: boolean
   opTerug: () => void
-  opBewaar: (winkel: BonWinkel, datum: string, regels: BonRegel[]) => void
+  opBewaar: (winkel: BonWinkel, datum: string, regels: BonRegel[], meetellen: boolean) => void
 }
 
-export function Controle({ concept, bonnen, hierna, mislukt, winkels, voorstel, vandaag, opslagFout, opTerug, opBewaar }: Props) {
+export function Controle({ concept, bonnen, hierna, mislukt, winkels, voorstel, meetellen, vandaag, opslagFout, opTerug, opBewaar }: Props) {
   const [gekozen, setGekozen] = useState<string | null>(null)
-  const winkelId = gekozen ?? voorstel
+  const [andereNaam, setAndereNaam] = useState('')
+  const [telt, setTelt] = useState<boolean | null>(null)
+  const winkel = gekozen === NIEUW ? (andereWinkel(andereNaam) ?? undefined) : winkels.find((w) => w.id === (gekozen ?? voorstel))
+  const winkelId = winkel?.id ?? ''
+  const isNieuw = gekozen === NIEUW || isAndere(winkelId)
+  const teltNu = telt ?? (winkelId !== '' && teltMee(winkelId, meetellen))
   const [datum, setDatum] = useState(concept.datum)
   const [regels, setRegels] = useState(concept.regels)
   const [toonFouten, setToonFouten] = useState(false)
@@ -31,18 +43,19 @@ export function Controle({ concept, bonnen, hierna, mislukt, winkels, voorstel, 
     setRegels((rs) => rs.map((r) => (r.sleutel === sleutel ? { ...r, ...deel } : r)))
 
   const ingevuld = regels.filter((r) => !isLeeg(r))
-  const gelezen = ingevuld.map(leesRegel)
+  // Bij een andere winkel volstaat een bedrag: welk meubel het was, maakt voor het budget niet uit.
+  const leesIngevuld = (r: ConceptRegel) => leesRegel(isNieuw && !r.naam.trim() ? { ...r, naam: 'Aankoop' } : r)
+  const gelezen = ingevuld.map(leesIngevuld)
   const goed = gelezen.filter((r) => r !== null)
   const som = bonTotaal({ regels: goed })
   const { totaalOpBon } = concept
   const klopt = totaalOpBon === null || Math.abs(som - totaalOpBon) < 0.005
-  const winkel = winkels.find((w) => w.id === winkelId)
   const compleet = winkel !== undefined && datum !== '' && datum <= vandaag && goed.length > 0 && goed.length === gelezen.length
 
   const dubbel = goed.length > 0 && zoekDubbel(bonnen, { id: concept.bonId, winkelId, datum, totaal: som }) !== undefined
 
   const bewaar = () => {
-    if (compleet) opBewaar(winkel, datum, goed)
+    if (compleet) opBewaar(winkel, datum, goed, isNieuw ? teltNu : teltMee(winkelId, meetellen))
     else setToonFouten(true)
   }
 
@@ -66,11 +79,15 @@ export function Controle({ concept, bonnen, hierna, mislukt, winkels, voorstel, 
         <div className="velden">
           <label>
             Winkel
-            <select value={winkelId} onChange={(e) => setGekozen(e.target.value)}>
-              {!winkel && <option value="">Kies een winkel</option>}
+            <select value={gekozen === NIEUW ? NIEUW : winkelId} onChange={(e) => {
+              setGekozen(e.target.value)
+              setTelt(null)
+            }}>
+              {!winkel && gekozen !== NIEUW && <option value="">Kies een winkel</option>}
               {winkels.map((w) => (
                 <option key={w.id} value={w.id}>{w.naam}{w.adres && ` (${w.adres})`}</option>
               ))}
+              <option value={NIEUW}>Andere winkel (bv. IKEA)</option>
             </select>
           </label>
           <label>
@@ -79,13 +96,32 @@ export function Controle({ concept, bonnen, hierna, mislukt, winkels, voorstel, 
           </label>
         </div>
 
+        {gekozen === NIEUW && (
+          <div className="velden een">
+            <label>
+              Naam van de winkel
+              <input autoFocus value={andereNaam} maxLength={40} onChange={(e) => setAndereNaam(e.target.value)} />
+            </label>
+          </div>
+        )}
+        {isNieuw && (
+          <div className="onderlijst">
+            <Schakelaar
+              titel="Meetellen bij Besparen en Promo’s"
+              uitleg={teltNu ? 'We zoeken goedkopere alternatieven voor deze artikelen.' : 'Telt alleen mee in je uitgaven.'}
+              aan={teltNu}
+              opWissel={setTelt}
+            />
+          </div>
+        )}
+
         <div className="regelkop" aria-hidden="true">
           <span>Artikel</span>
           <span>Aantal</span>
           <span>Prijs</span>
         </div>
         {regels.map((r, i) => {
-          const fout = toonFouten && !isLeeg(r) && leesRegel(r) === null
+          const fout = toonFouten && !isLeeg(r) && leesIngevuld(r) === null
           return (
             <div key={r.sleutel} role="group" aria-label={`Artikel ${i + 1}`}>
               <div className="regel">
@@ -147,7 +183,7 @@ export function Controle({ concept, bonnen, hierna, mislukt, winkels, voorstel, 
         {toonFouten && !compleet && (
           <p className="waarschuwing" role="alert">
             {!winkel
-              ? 'Kies eerst een winkel.'
+              ? gekozen === NIEUW ? 'Vul de naam van de winkel in.' : 'Kies eerst een winkel.'
               : datum === '' || datum > vandaag
                 ? 'Kies een datum die niet in de toekomst ligt.'
                 : goed.length === 0 && ingevuld.length === 0

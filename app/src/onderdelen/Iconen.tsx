@@ -28,6 +28,9 @@ export const IcoonUitgaven = () => (
 export const IcoonBesparen = () => (
   <Icoon><path d="M12 3h8v8l-9 9-8-8z" /><path d="M16 7.5v.1" strokeWidth="3" /></Icoon>
 )
+export const IcoonPromos = () => (
+  <Icoon><path d="M4 14V9.5L16 5v13.5z" /><path d="M7.5 14.8V19H11v-3.2M19.5 9.5v4.5" /></Icoon>
+)
 export const IcoonWinkels = () => (
   <Icoon><path d="M4 11v9h16v-9M3 9l2-5h14l2 5zM10 20v-5h4v5" /></Icoon>
 )

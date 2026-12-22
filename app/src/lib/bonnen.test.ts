@@ -84,8 +84,8 @@ describe('opslag', () => {
       { id: 'b1', plaatsId: 'beringen' },
       { id: 'p1', plaatsId: 'paal' },
     ]
-    const i = { plaatsIds: ['paal'], hoofdWinkelId: 'b1', extraWinkelIds: ['p1'] }
-    expect(zonderPlaatsen(i, winkels)).toEqual({ plaatsIds: ['paal'], hoofdWinkelId: 'p1', extraWinkelIds: [] })
+    const i = { plaatsIds: ['paal'], hoofdWinkelId: 'b1', extraWinkelIds: ['p1'], meetellen: {} }
+    expect(zonderPlaatsen(i, winkels)).toEqual({ plaatsIds: ['paal'], hoofdWinkelId: 'p1', extraWinkelIds: [], meetellen: {} })
     expect(zonderPlaatsen({ ...i, extraWinkelIds: [] }, winkels).hoofdWinkelId).toBeNull()
     // winkels nog niet geladen: niets weggooien
     expect(zonderPlaatsen(i, []).hoofdWinkelId).toBe('b1')

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { zoekPlaats } from './data/regios'
+import { andereWinkels, herkenAndere, teltMee } from './lib/andere'
 import { kiesWinkel, ontleedBon, type TekstRegel } from './lib/bonlezer'
 import { bewaarBonnen, laadBonnen, maandVan, vandaag, type Bon, type BonRegel, type BonWinkel } from './lib/bonnen'
 import { conceptVanBon, conceptVanLezing, leegConcept, type Concept } from './lib/concept'
 import { bewaar, laad, zonderPlaatsen, type Instellingen } from './lib/opslag'
+import { usePromos } from './lib/usePromos'
 import { adres, ga, useRoute } from './lib/route'
 import { zetBezig } from './lib/vernieuwen'
 import { haalWinkels, type Winkel } from './lib/winkels'
@@ -14,6 +16,7 @@ import { Controle } from './schermen/Controle'
 import { KiesWinkels } from './schermen/KiesWinkels'
 import { MijnWinkels } from './schermen/MijnWinkels'
 import { Plaatsen } from './schermen/Plaatsen'
+import { Promos } from './schermen/Promos'
 import { Scannen } from './schermen/Scannen'
 import { Uitgaven } from './schermen/Uitgaven'
 import { WinkelBonnen } from './schermen/WinkelBonnen'
@@ -75,6 +78,11 @@ export default function App() {
     [winkels, eigenIds],
   )
 
+  const nu = vandaag()
+  const { meetellen } = instellingen
+  const spaarBonnen = useMemo(() => bonnen.filter((b) => teltMee(b.winkel.id, meetellen)), [bonnen, meetellen])
+  const promos = usePromos(spaarBonnen, eigenKetens, nu)
+
   const winkelScherm = (knop: string, klaar: () => void, terug: () => void) => (
     <KiesWinkels
       winkels={winkels}
@@ -99,8 +107,6 @@ export default function App() {
   if (instellingen.hoofdWinkelId === null) {
     return winkelScherm('Klaar', () => ga(adres('uitgaven'), true), () => wijzig({ plaatsIds: [] }))
   }
-
-  const nu = vandaag()
 
   /** Geeft false (en toont een melding) als het toestel niets meer kan bewaren. */
   const zetBonnen = (nieuw: Bon[]): boolean => {
@@ -137,10 +143,11 @@ export default function App() {
     controleer(nieuw, nietGelezen)
   }
 
-  const bewaarBon = (winkel: BonWinkel, datum: string, regels: BonRegel[]) => {
+  const bewaarBon = (winkel: BonWinkel, datum: string, regels: BonRegel[], telt: boolean) => {
     const { id, naam, keten, adres: straat } = winkel
     const bon: Bon = { id: concept?.bonId ?? crypto.randomUUID(), winkel: { id, naam, keten, adres: straat }, datum, regels }
     if (!zetBonnen([...bonnen.filter((b) => b.id !== bon.id), bon])) return
+    if (telt !== teltMee(id, meetellen)) wijzig({ meetellen: { ...meetellen, [id]: telt } })
     // Vraag de browser om de bonnen niet op te ruimen als het toestel vol raakt.
     void navigator.storage?.persist?.()
     volgende(adres('bon', bon.id))
@@ -166,8 +173,11 @@ export default function App() {
   if (scherm === 'controle' && concept) {
     const eigenEerst = winkels.toSorted((a, b) => Number(eigenIds.includes(b.id)) - Number(eigenIds.includes(a.id)))
     const { winkel, bonId, bron, herken } = concept
-    const voorstel = herken ? (kiesWinkel(herken.tekst, herken.keten, winkels, eigenIds)?.id ?? '') : concept.winkelId
-    const keuzes: BonWinkel[] = winkel && !winkels.some((w) => w.id === winkel.id) ? [winkel, ...eigenEerst] : eigenEerst
+    const eerder = andereWinkels(bonnen)
+    const herkend = herken && !herken.keten ? herkenAndere(herken.tekst, eerder) : null
+    const voorstel = herkend?.id ?? (herken ? (kiesWinkel(herken.tekst, herken.keten, winkels, eigenIds)?.id ?? '') : concept.winkelId)
+    const keuzes: BonWinkel[] = [...eigenEerst, ...eerder]
+    for (const w of [winkel, herkend]) if (w && !keuzes.some((k) => k.id === w.id)) keuzes.unshift(w)
     return (
       <Controle
         key={concept.id}
@@ -177,6 +187,7 @@ export default function App() {
         mislukt={mislukt}
         winkels={keuzes}
         voorstel={voorstel}
+        meetellen={meetellen}
         vandaag={nu}
         opslagFout={opslagFout}
         opTerug={() => volgende(bron === 'bewaard' && bonId ? adres('bon', bonId) : adres('scan'))}
@@ -201,7 +212,11 @@ export default function App() {
     )
   } else if (scherm === 'besparen') {
     tab = 'besparen'
-    inhoud = <Besparen bonnen={bonnen} ketens={eigenKetens} vandaag={nu} />
+    inhoud = <Besparen bonnen={spaarBonnen} ketens={eigenKetens} vandaag={nu} />
+  } else if (scherm === 'promos') {
+    tab = 'promos'
+    const buurt = [...new Set(winkels.flatMap((w) => w.keten ?? []))].filter((k) => !eigenKetens.includes(k))
+    inhoud = <Promos staat={promos} ketens={eigenKetens} buurt={buurt} vandaag={nu} heeftBonnen={spaarBonnen.length > 0} />
   } else if (scherm === 'winkels') {
     tab = 'winkels'
     inhoud = <MijnWinkels instellingen={instellingen} winkels={winkels} bezig={bezig} fout={fout} />
@@ -219,17 +234,17 @@ export default function App() {
       />
     )
   } else if (vanWinkel.length > 0) {
-    inhoud = <WinkelBonnen bonnen={vanWinkel} />
+    inhoud = <WinkelBonnen bonnen={vanWinkel} meetellen={teltMee(vanWinkel[0].winkel.id, meetellen)} opMeetellen={(aan) => wijzig({ meetellen: { ...meetellen, [vanWinkel[0].winkel.id]: aan } })} />
   } else {
     const dezeMaand = maandVan(nu)
     const maand = scherm === 'uitgaven' && deel && /^\d{4}-(0[1-9]|1[0-2])$/.test(deel) && deel <= dezeMaand ? deel : dezeMaand
-    inhoud = <Uitgaven bonnen={bonnen} maand={maand} dezeMaand={dezeMaand} opMaand={(m) => ga(adres('uitgaven', m), true)} />
+    inhoud = <Uitgaven bonnen={bonnen} maand={maand} dezeMaand={dezeMaand} isBoodschap={(id) => teltMee(id, meetellen)} opMaand={(m) => ga(adres('uitgaven', m), true)} />
   }
 
   return (
     <div className="metmenu">
       {inhoud}
-      <Menu actief={tab} />
+      <Menu actief={tab} promos={promos.tips?.length ?? 0} />
     </div>
   )
 }

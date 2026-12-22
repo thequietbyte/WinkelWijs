@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(PromoWachtPlugin.class);
         super.onCreate(savedInstanceState);
         if (savedInstanceState == null) ruimFotosOp();
     }

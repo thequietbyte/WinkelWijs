@@ -1,7 +1,8 @@
 // Verschillen tussen de website en de Android-app (gebouwd met `npm run android`).
 // IS_APP ligt bij het bouwen vast, zodat de website niets van Capacitor meekrijgt.
 
-export const IS_APP = import.meta.env.MODE === 'android'
+// Het vraagteken: scripts draaien rechtstreeks in Node, en daar bestaat import.meta.env niet.
+export const IS_APP = import.meta.env?.MODE === 'android'
 
 const SITE = 'https://winkelwijs.pages.dev'
 const MAX_WACHT = 8000

@@ -6,10 +6,12 @@ import './index.css'
 import App from './App.tsx'
 import { volgVernieuwing } from './lib/vernieuwen'
 import { volgTerugknop } from './lib/toestel'
+import { volgMelding } from './lib/wacht'
 import { Vangnet } from './onderdelen/Vangnet'
 
 volgVernieuwing()
 void volgTerugknop()
+void volgMelding()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

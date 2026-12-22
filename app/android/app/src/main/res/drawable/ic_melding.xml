@@ -1,0 +1,7 @@
+<!-- De megafoon van het tabblad Promo's, als wit silhouet. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#fff" android:pathData="M4,9.5L16,5v13.5L4,14z" />
+    <path android:fillColor="#fff" android:pathData="M7,14.5h4.5V20H7z" />
+    <path android:strokeColor="#fff" android:strokeWidth="2.2" android:strokeLineCap="round" android:pathData="M19.5,9.5v4.5" />
+</vector>

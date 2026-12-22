@@ -1,9 +1,14 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// Website en Android-app nemen hetzelfde nummer uit package.json.
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
+
 export default defineConfig(({ mode }) => ({
+  define: { __VERSIE__: JSON.stringify(version) },
   build: { outDir: mode === 'android' ? 'dist-android' : 'dist' },
   plugins: [
     react(),
@@ -41,7 +46,7 @@ export default defineConfig(({ mode }) => ({
             options: { cacheName: 'bonlezer-2' },
           },
           {
-            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/data\/(winkels|prijzen-[a-z]+)\.json$/.test(url.pathname),
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/data\/(winkels|promos|prijzen-[a-z]+)\.json$/.test(url.pathname),
             handler: 'NetworkFirst',
             options: { cacheName: 'winkels' },
           },
