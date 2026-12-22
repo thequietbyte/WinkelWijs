@@ -4,9 +4,15 @@ import '@fontsource-variable/figtree/wght.css'
 import '@fontsource-variable/gabarito/wght.css'
 import './index.css'
 import App from './App.tsx'
+import { volgVernieuwing } from './lib/vernieuwen'
+import { Vangnet } from './onderdelen/Vangnet'
+
+volgVernieuwing()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Vangnet>
+      <App />
+    </Vangnet>
   </StrictMode>,
 )
