@@ -1,7 +1,8 @@
 name: Prijzen bijwerken
 
 # Haalt de prijslijsten voor het scherm Besparen op en bewaart ze in app/public/data/prijzen-*.json:
-# Aldi van aldi.be, Colruyt uit de openbare bestanden van github.com/BelgianNoise/colruyt-products-scraper.
+# Aldi van aldi.be, Colruyt uit de openbare bestanden van github.com/BelgianNoise/colruyt-products-scraper,
+# Albert Heijn (Nederlandse prijzen, enkel als hint) uit github.com/supermarkt/checkjebon.
 # Cloudflare Pages deployt die commit daarna automatisch.
 on:
   schedule:
@@ -33,6 +34,9 @@ jobs:
       - id: aldi
         run: npm run prijzen aldi
         continue-on-error: true
+      - id: ah # na de andere twee, want die leveren de merknamen
+        run: npm run prijzen ah
+        continue-on-error: true
       - name: Commit als er iets veranderd is
         run: |
           git add public/data
@@ -46,7 +50,7 @@ jobs:
           git pull --rebase
           git push
       - name: Meld een winkel die niet gelukt is
-        if: steps.colruyt.outcome == 'failure' || steps.aldi.outcome == 'failure'
+        if: steps.colruyt.outcome == 'failure' || steps.aldi.outcome == 'failure' || steps.ah.outcome == 'failure'
         run: |
-          echo "Colruyt: ${{ steps.colruyt.outcome }}, Aldi: ${{ steps.aldi.outcome }}"
+          echo "Colruyt: ${{ steps.colruyt.outcome }}, Aldi: ${{ steps.aldi.outcome }}, Albert Heijn: ${{ steps.ah.outcome }}"
           exit 1

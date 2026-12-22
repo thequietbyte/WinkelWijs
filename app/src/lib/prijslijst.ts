@@ -32,7 +32,10 @@ export interface Prijslijst {
 }
 
 /** Winkels waarvan we een prijslijst hebben. */
-export const MET_PRIJSLIJST: Record<string, string> = { Aldi: 'aldi', Colruyt: 'colruyt' }
+export const MET_PRIJSLIJST: Record<string, string> = { Aldi: 'aldi', Colruyt: 'colruyt', 'Albert Heijn': 'ah' }
+
+/** Van deze winkels hebben we alleen Nederlandse prijzen. In België kunnen ze hoger of lager zijn, dus ze geven enkel een hint. */
+export const NEDERLANDS = new Set(['Albert Heijn'])
 
 export function pakIn({ keten, bijgewerkt, producten }: Prijslijst): string {
   const groepen = [...new Set(producten.map((p) => p.groep))].sort()

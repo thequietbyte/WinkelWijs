@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { euro, rond } from '../lib/bedrag'
 import type { Bon } from '../lib/bonnen'
-import { haalPrijslijst, MET_PRIJSLIJST, type Maat, type Prijslijst } from '../lib/prijslijst'
+import { haalPrijslijst, MET_PRIJSLIJST, NEDERLANDS, type Maat, type Prijslijst } from '../lib/prijslijst'
 import { adres } from '../lib/route'
-import { bewaarAfgewezen, laadAfgewezen, laatsteAankopen, maakCatalogus, optieSleutel, zoekTips, type Aanbod } from '../lib/tips'
+import { bewaarAfgewezen, heeftTip, laadAfgewezen, laatsteAankopen, maakCatalogus, optieSleutel, voordeel, zoekTips, type Aanbod, type Optie, type Tip } from '../lib/tips'
 import { Kruis } from '../onderdelen/Iconen'
 import { Kop } from '../onderdelen/Kop'
 import { WinkelIcoon } from '../onderdelen/WinkelIcoon'
@@ -14,6 +14,58 @@ const productNaam = ({ merk, naam, inhoud }: Aanbod) => {
   const metMerk = merk && !naam.toLowerCase().startsWith(merk.toLowerCase()) ? `${merk} ${naam}` : naam
   // Aldi vermeldt de inhoud apart, soms ook al in de naam.
   return inhoud && !metMerk.includes(inhoud) ? `${metMerk}, ${inhoud}` : metMerk
+}
+
+const SOORT: Record<Optie['soort'], string> = {
+  zelfde: 'Zelfde artikel', verpakking: 'Zelfde artikel, andere verpakking', merk: 'Ander merk', type: 'Ander type',
+}
+
+function Verschil({ minder }: { minder: number }) {
+  if (Math.abs(minder) < 0.05) return <span className="winst duurder">zelfde prijs</span>
+  return minder > 0 ? <span className="winst">{euro(minder)} minder</span> : <span className="winst duurder">{euro(-minder)} meer</span>
+}
+
+/** Eén artikel dat je koopt, met daaronder hetzelfde artikel elders en een vervanger. */
+function TipKaart({ tip: { aankoop, opties }, weg }: { tip: Tip; weg: (aanbod: Aanbod) => void }) {
+  return (
+    <section className="kaart tipkaart">
+      <h2>{aankoop.naam}</h2>
+      <p className="sub">
+        {aankoop.product ? `Nu ${perMaat(aankoop.per)} bij ${aankoop.winkelNaam}` : `${perMaat(aankoop.per)} bij ${aankoop.winkelNaam} op ${dag(aankoop.datum)}`}
+      </p>
+      <ul>
+        {opties.map(({ aanbod, soort, minder }) => (
+          <li key={`${aanbod.keten}:${aanbod.id}`} className="optie">
+            <WinkelIcoon winkel={{ id: aanbod.keten, keten: aanbod.keten }} maat={30} />
+            <span className="naam">
+              <small className="soort">{SOORT[soort]}</small>
+              <strong>{productNaam(aanbod)}</strong>
+              {minder === null ? (
+                <span className="optieprijs">
+                  <small>Misschien goedkoper bij {aanbod.keten}. We kennen alleen de Nederlandse prijs.</small>
+                  <a className="controleer" href={`https://www.ah.be/producten/product/${aanbod.id}`} target="_blank" rel="noreferrer">
+                    Prijs bekijken op ah.be
+                  </a>
+                </span>
+              ) : (
+                <span className="optieprijs">
+                  <small>
+                    {aanbod.keten}, {euro(aanbod.prijs)}
+                    {aanbod.per.maat !== 'verpakking' && ` (${perMaat(aanbod.per)})`}
+                    {aanbod.bonDatum && `, je bon van ${dag(aanbod.bonDatum)}`}
+                  </small>
+                  <Verschil minder={minder} />
+                </span>
+              )}
+            </span>
+            <button className="kaal" aria-label={`${productNaam(aanbod)} weghalen, past niet`} onClick={() => weg(aanbod)}>
+              <Kruis />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }
 
 /** Haalt de prijslijsten op. `null` zolang ze laden. */
@@ -36,7 +88,7 @@ function usePrijslijsten(ketens: string, aan: boolean) {
   return staat?.ketens === ketens ? staat : null
 }
 
-/** Goedkopere vervangers voor wat je koopt, van een ander merk of uit een andere winkel. Alles staat meteen open. */
+/** Vergelijkt wat je koopt met hetzelfde artikel elders en met een goedkopere vervanger. Alles staat meteen open. */
 export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: string[]; vandaag: string }) {
   const [afgewezen, setAfgewezen] = useState(() => laadAfgewezen())
   // Ook van winkels waar je kocht maar die je niet koos, willen we de prijs van nu kennen.
@@ -69,15 +121,20 @@ export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: s
     )
   }
 
+  const kaart = (tip: Tip) => (
+    <TipKaart key={tip.aankoop.sleutel} tip={tip} weg={(aanbod) => zet(new Set(afgewezen).add(optieSleutel(tip.aankoop, aanbod)))} />
+  )
+  const goed = tips.filter((t) => !heeftTip(t))
+  const totaal = rond(tips.reduce((s, t) => s + voordeel(t), 0))
   const zonderLijst = ketens.filter((k) => !(k in MET_PRIJSLIJST))
   return (
     <>
       <Kop soort="geel">
         <div className="bespaarkop">
           <h1>Besparen</h1>
-          {tips.length > 0 && (
+          {totaal > 0 && (
             <p>
-              tot <strong>{euro(rond(tips.reduce((s, t) => s + t.opties[0].minder, 0)))} minder</strong>
+              tot <strong>{euro(totaal)} minder</strong>
             </p>
           )}
         </div>
@@ -87,41 +144,11 @@ export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: s
         {prijzen && prijzen.mislukt.length > 0 && (
           <p className="intro" role="alert">De prijzen van {prijzen.mislukt.join(' en ')} zijn nu niet te laden. Probeer het straks opnieuw.</p>
         )}
-        {tips.length > 0 && <p className="sub">Zoveel minder voor evenveel als je de laatste keer kocht. Past iets niet? Haal het weg met het kruisje.</p>}
+        {tips.length > 0 && <p className="sub">Het verschil voor evenveel als je de laatste keer kocht. Past iets niet? Haal het weg met het kruisje.</p>}
 
-        {tips.map(({ aankoop, opties }) => (
-          <section key={aankoop.sleutel} className="kaart tipkaart">
-            <h2>{aankoop.naam}</h2>
-            <p className="sub">
-              {aankoop.product ? `Nu ${perMaat(aankoop.per)} bij ${aankoop.winkelNaam}` : `${perMaat(aankoop.per)} bij ${aankoop.winkelNaam} op ${dag(aankoop.datum)}`}
-            </p>
-            <ul>
-              {opties.map(({ aanbod, minder }) => (
-                <li key={`${aanbod.keten}:${aanbod.id}`} className="optie">
-                  <WinkelIcoon winkel={{ id: aanbod.keten, keten: aanbod.keten }} maat={30} />
-                  <span className="naam">
-                    <strong>{productNaam(aanbod)}</strong>
-                    <span className="optieprijs">
-                      <small>
-                        {aanbod.keten}, {euro(aanbod.prijs)}
-                        {aanbod.per.maat !== 'verpakking' && ` (${perMaat(aanbod.per)})`}
-                        {aanbod.bonDatum && `, je bon van ${dag(aanbod.bonDatum)}`}
-                      </small>
-                      <span className="winst">{euro(minder)} minder</span>
-                    </span>
-                  </span>
-                  <button
-                    className="kaal"
-                    aria-label={`${productNaam(aanbod)} is geen goede vervanger`}
-                    onClick={() => zet(new Set(afgewezen).add(optieSleutel(aankoop, aanbod)))}
-                  >
-                    <Kruis />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+        {tips.filter(heeftTip).map(kaart)}
+        {goed.length > 0 && <h2 className="tussenkop">Elders niet goedkoper</h2>}
+        {goed.map(kaart)}
 
         {prijzen && tips.length === 0 && prijzen.mislukt.length === 0 && (
           <p className="intro">Geen tips op dit moment. Voeg meer bonnetjes toe, dan kunnen we meer vergelijken.</p>
@@ -131,7 +158,7 @@ export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: s
         )}
         {prijzen && prijzen.lijsten.length > 0 && (
           <footer>
-            {prijzen.lijsten.map((l) => `Prijzen van ${l.keten}: ${dag(l.bijgewerkt)}.`).join(' ')} In jouw winkel kan de prijs anders zijn.
+            {prijzen.lijsten.filter((l) => !NEDERLANDS.has(l.keten)).map((l) => `Prijzen van ${l.keten}: ${dag(l.bijgewerkt)}.`).join(' ')} In jouw winkel kan de prijs anders zijn.
             {zonderLijst.length > 0 && ` Van ${zonderLijst.join(' en ')} kennen we alleen de prijzen op je eigen bonnen.`}
           </footer>
         )}

@@ -1,4 +1,4 @@
-import { rond } from './bedrag'
+import { rond } from './bedrag.ts'
 import type { Winkel } from './winkels'
 
 export type Eenheid = 'stuk' | 'kg'

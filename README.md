@@ -15,7 +15,7 @@ npm run build   # productiebuild (PWA)
 Nieuwe plaatsen of provincies toevoegen: `app/src/data/regios.json`.
 Winkelgegevens komen van OpenStreetMap. De GitHub Action "Winkels bijwerken" haalt ze elke week (en na elke wijziging aan `regios.json`) op en bewaart ze in `app/public/data/winkels.json`; de app gebruikt dat bestand en vraagt alleen ontbrekende plaatsen live op.
 
-De tips op het scherm Besparen zoeken goedkopere vervangers, ook van een ander merk, in prijslijsten van je winkels. De GitHub Action "Prijzen bijwerken" vernieuwt die elke week in `app/public/data/prijzen-*.json`: Aldi van aldi.be, Colruyt uit de openbare bestanden van [colruyt-products-scraper](https://github.com/BelgianNoise/colruyt-products-scraper). Van andere winkels kennen we alleen de prijzen op je eigen bonnen.
+Het scherm Besparen vergelijkt eerst hetzelfde artikel in je andere winkels en zoekt daarna een goedkoper ander merk of type, in prijslijsten van je winkels. De GitHub Action "Prijzen bijwerken" vernieuwt die elke week in `app/public/data/prijzen-*.json`: Aldi van aldi.be, Colruyt uit de openbare bestanden van [colruyt-products-scraper](https://github.com/BelgianNoise/colruyt-products-scraper). Van Albert Heijn zijn er alleen Nederlandse prijzen ([checkjebon](https://github.com/supermarkt/checkjebon)); die verschillen in beide richtingen van de Belgische, dus ze geven enkel een hint zonder bedrag. Van andere winkels kennen we alleen de prijzen op je eigen bonnen.
 
 ## Hoe de app werkt
 

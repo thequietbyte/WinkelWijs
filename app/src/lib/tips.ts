@@ -1,6 +1,6 @@
-import { rond } from './bedrag'
-import { regelTotaal, type Bon, type BonRegel } from './bonnen'
-import type { Maat, Prijslijst, Product } from './prijslijst'
+import { rond } from './bedrag.ts'
+import { regelTotaal, type Bon, type BonRegel } from './bonnen.ts'
+import { NEDERLANDS, type Maat, type Prijslijst, type Product } from './prijslijst.ts'
 
 export interface Inhoud {
   hoeveel: number
@@ -31,12 +31,15 @@ export interface Aankoop {
 
 export interface Optie {
   aanbod: Aanbod
-  minder: number
+  /** hetzelfde artikel in een andere winkel (soms in een andere verpakking), of een vervanger: een ander merk of type */
+  soort: 'zelfde' | 'verpakking' | 'merk' | 'type'
+  /** negatief als het daar duurder is, null als we het niet zeker weten (Nederlandse prijs) */
+  minder: number | null
 }
 
 export interface Tip {
   aankoop: Aankoop
-  /** goedkopere vervangers, per winkel hoogstens één van hetzelfde en één van een ander merk, grootste voordeel eerst */
+  /** eerst hetzelfde artikel in elke andere winkel, ook als het daar duurder is, dan het voordeligste andere merk of type. Een hint staat achteraan in zijn groep. */
   opties: Optie[]
 }
 
@@ -68,7 +71,7 @@ const ZELFDE_WOORD: Record<string, string> = {
   choc: 'chocolade', choco: 'chocolade', chocol: 'chocolade', chocolate: 'chocolade',
   energy: 'energie', drink: 'drank', halfv: 'halfvolle', magere: 'mager', nuts: 'noot',
   wc: 'toilet', eieren: 'ei', vaatwastabs: 'vaatwastabletten', light: 'suikervrij', zero: 'suikervrij',
-  ongez: 'ongezouten', gez: 'gezouten', aardapp: 'aardappel', yog: 'yoghurt', yoghourt: 'yoghurt',
+  ongez: 'ongezouten', gez: 'gezouten', zout: 'gezouten', gezout: 'gezouten', aardapp: 'aardappel', yog: 'yoghurt', yoghourt: 'yoghurt',
 }
 const STOPWOORDEN = new Set(
   'met van de het een en of in voor op per bij aan zonder st stuk stuks pack pak pet blik fles brik doos zak pot sugar the original orig regular taste all one bak pe glas coca'.split(' '),
@@ -86,6 +89,7 @@ function stam(w: string): string {
 
 export function woorden(naam: string): string[] {
   const zonderMaat = plat(naam)
+    .replace(/\b0[.,]0\s*%?/g, ' alcoholvrij ')
     .replace(new RegExp(RE_INHOUD, 'gi'), ' ')
     .replace(/&/g, ' ')
   return [
@@ -182,7 +186,8 @@ export function maakCatalogus(lijsten: Prijslijst[]): Catalogus {
   }
   for (const { keten, producten } of lijsten) {
     const opNaam = new Map<string, Kandidaat>()
-    c.lijsten.set(keten, opNaam)
+    // Met Nederlandse prijzen rekenen we nooit als jouw prijs.
+    if (!NEDERLANDS.has(keten)) c.lijsten.set(keten, opNaam)
     for (const p of producten) {
       const merk = woorden(p.merk)
       const eigen = woorden(p.naam)
@@ -251,10 +256,19 @@ export function laatsteAankopen(bonnen: Bon[], catalogus: Catalogus): Aankoop[] 
 /** Prijzen op oudere bonnen zijn intussen vaak gestegen, dus die stellen we niet meer voor. */
 const BON_GELDIG_DAGEN = 60
 const DREMPEL = 0.5
+/** Zo goed moet de naam passen om van hetzelfde artikel te spreken. */
+const DREMPEL_ZELFDE = 0.78
+/** De Nederlandse lijst heeft geen categorieën om vergissingen tegen te houden. */
+const DREMPEL_HINT = 0.78
+/** Belgische en Nederlandse prijzen verschillen in beide richtingen: enkel een veel lagere prijs is een hint waard. */
+const HINT_FACTOR = 0.75
 /** Kleiner verschil is geen tip waard */
 const MIN_VERSCHIL = 0.05
 /** Bijna even goede vervangers: dan wint de goedkoopste. */
 const SPELING = 0.1
+
+type Gevonden = { k: Kandidaat; score: number }
+const isHint = (a: Aanbod) => NEDERLANDS.has(a.keten) && !a.bonDatum
 
 /** Waar "Monster" voor staat, weten we van de andere producten van dat merk: energiedrank. */
 function soortVanMerk(producten: Kandidaat[], eigen: string[]): string[] {
@@ -262,12 +276,12 @@ function soortVanMerk(producten: Kandidaat[], eigen: string[]): string[] {
   for (const keten of new Set(producten.map((p) => p.aanbod.keten))) {
     const van = producten.filter((p) => p.aanbod.keten === keten)
     if (van.length < 3 && !van.some((p) => p.woorden.some((w) => eigen.includes(w) && !ZEGT_WEINIG.has(w)))) continue
-    for (const w of van[0].woorden) if (van.every((p) => p.woorden.includes(w))) uit.add(w)
+    for (const w of van[0].woorden) if (!ZEGT_WEINIG.has(w) && van.every((p) => p.woorden.includes(w))) uit.add(w)
   }
   return [...uit]
 }
 
-/** Zoekt goedkopere vervangers in de winkels van `ketens`. `afgewezen` bevat sleutels van `optieSleutel`. */
+/** Vergelijkt met hetzelfde artikel elders en zoekt een goedkopere vervanger in de winkels van `ketens`. `afgewezen` bevat sleutels van `optieSleutel`. */
 export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], afgewezen: ReadonlySet<string>, vandaag: string): Tip[] {
   const grens = new Date(Date.parse(vandaag) - BON_GELDIG_DAGEN * 86_400_000).toISOString().slice(0, 10)
   // Winkels zonder prijslijst kennen we alleen van recente eigen bonnen.
@@ -316,33 +330,75 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
       if (ZEGT_WEINIG.has(w)) continue
       for (const v of verwante(w)) for (const k of c.opWoord.get(v) ?? []) mogelijk.add(k)
     }
-    const besten = new Map<string, { k: Kandidaat; score: number }[]>()
+    const eigenMaat = aankoop.product ? aankoop.product.prijs / aankoop.product.per.prijs : (leesInhoud(aankoop.naam)?.hoeveel ?? 1)
+    /** Hoe ver de verpakking van die van jou afligt: anderhalve liter vergelijk je liefst met anderhalve liter. */
+    const maatVerschil = (a: Aanbod) => Math.abs(Math.log(a.prijs / a.per.prijs / eigenMaat))
+    const zelfde = new Map<string, Gevonden[]>()
+    const ander = new Map<string, Gevonden[]>()
     for (const k of mogelijk) {
       const a = k.aanbod
-      if (!ketens.includes(a.keten) || a.per.maat !== aankoop.per.maat || a.per.prijs >= aankoop.per.prijs * (1 - MIN_VERSCHIL)) continue
-      if (a.id === aankoop.product?.id || a.id === `bon:${aankoop.sleutel}` || (a.bonDatum && a.keten === aankoop.keten)) continue
+      const hint = isHint(a)
+      if (!ketens.includes(a.keten) || a.per.maat !== aankoop.per.maat) continue
+      if (a.id === aankoop.product?.id || a.id === `bon:${aankoop.sleutel}` || ((a.bonDatum || hint) && a.keten === aankoop.keten)) continue
       if (eigenKlasse && k.klasse && eigenKlasse !== k.klasse) continue
       // Binnen één prijslijst zijn de categorieën goed te vergelijken.
       if (aankoop.product?.groep && a.keten === aankoop.keten && a.groep && a.groep !== aankoop.product.groep) continue
       if (afgewezen.has(optieSleutel(aankoop, a))) continue
       const zelfdeMerk = merk.length > 0 && k.merk.join() === merk.join()
-      const score = a.bonDatum && artikelSleutel(a.naam) === zelfdeNaam ? 2 : gelijkenis(gezocht, k.woorden, k.groep, gewicht)
+      const lijkt = (w: string[], v: string[]) => gelijkenis(w, v, k.groep, gewicht)
+      const score =
+        a.bonDatum && artikelSleutel(a.naam) === zelfdeNaam
+          ? 2
+          : Math.max(lijkt(gezocht, k.woorden), zelfdeMerk ? lijkt(gezocht.filter((w) => !merk.includes(w)), k.woorden.filter((w) => !merk.includes(w))) : 0)
       if (a.per.maat === 'verpakking' && score < 2) continue
-      if (score < DREMPEL) continue
-      const vak = `${a.keten}|${zelfdeMerk}`
-      const lijst = besten.get(vak)
+      const isZelfde = a.keten !== aankoop.keten && (score === 2 || (zelfdeMerk && score >= DREMPEL_ZELFDE))
+      // Een veel grotere verpakking is altijd goedkoper per liter of kilo, dat zegt niets over de winkel.
+      if (hint && maatVerschil(a) > Math.LN2) continue
+      // Zonder categorieën is een huismerk de enige vervanger die we vertrouwen.
+      if (hint && !isZelfde && a.merk !== 'AH') continue
+      if (!isZelfde && (score < (hint ? DREMPEL_HINT : DREMPEL) || a.per.prijs >= aankoop.per.prijs * (1 - MIN_VERSCHIL))) continue
+      const vak = isZelfde ? zelfde : ander
+      const lijst = vak.get(a.keten)
       if (lijst) lijst.push({ k, score })
-      else besten.set(vak, [{ k, score }])
+      else vak.set(a.keten, [{ k, score }])
     }
-    const opties = [...besten.values()].map((lijst): Optie => {
+    const optie = (isZelfde: boolean, lijst: Gevonden[], beter: (a: Aanbod, b: Aanbod) => number): Optie => {
       const top = Math.max(...lijst.map((x) => x.score))
-      const { aanbod } = lijst.filter((x) => x.score >= top - SPELING).reduce((a, b) => (b.k.aanbod.per.prijs < a.k.aanbod.per.prijs ? b : a)).k
-      return { aanbod, minder: rond(aankoop.hoeveel * (aankoop.per.prijs - aanbod.per.prijs)) }
-    }).filter((o) => o.minder >= 0.05)
-    if (opties.length > 0) tips.push({ aankoop, opties: opties.sort((a, b) => b.minder - a.minder) })
+      const { aanbod, merk: anderMerk } = lijst.filter((x) => x.score >= top - SPELING).sort((a, b) => beter(a.k.aanbod, b.k.aanbod))[0].k
+      const soort = isZelfde ? (maatVerschil(aanbod) > 0.1 ? 'verpakking' : 'zelfde') : anderMerk.join() === merk.join() ? 'type' : 'merk'
+      return { aanbod, soort, minder: isHint(aanbod) ? null : rond(aankoop.hoeveel * (aankoop.per.prijs - aanbod.per.prijs)) }
+    }
+    const goedkoopst = (a: Aanbod, b: Aanbod) => a.per.prijs - b.per.prijs
+    const elders = [...zelfde.values()].map((l) => optie(true, l, (a, b) => maatVerschil(a) - maatVerschil(b) || goedkoopst(a, b)))
+    const vervangers = [...ander.values()].map((l) => optie(false, l, goedkoopst))
+    const opVoordeel = (a: Optie, b: Optie) => (b.minder ?? 0) - (a.minder ?? 0)
+
+    const opties = elders.filter((o) => o.minder !== null).sort(opVoordeel)
+    const vervanger = vervangers.filter((o) => o.minder !== null && o.minder >= 0.05).sort(opVoordeel)[0]
+    if (vervanger) opties.push(vervanger)
+    // Een Nederlandse prijs telt alleen als hint: bij een groot verschil, en als we van die winkel niets beters weten.
+    for (const keten of NEDERLANDS) {
+      if (opties.some((o) => o.aanbod.keten === keten)) continue
+      const vanKeten = (o: Optie) => o.minder === null && o.aanbod.keten === keten
+      const veelLager = (o: Optie, dan: number) => o.aanbod.per.prijs <= dan * HINT_FACTOR
+      const hint =
+        elders.find((o) => vanKeten(o) && veelLager(o, aankoop.per.prijs)) ??
+        vervangers.find((o) => vanKeten(o) && veelLager(o, Math.min(aankoop.per.prijs, ...opties.map((x) => x.aanbod.per.prijs))))
+      if (hint) opties.push(hint)
+    }
+    const isVervanger = (o: Optie) => Number(o.soort === 'merk' || o.soort === 'type')
+    // Hetzelfde artikel staat altijd bovenaan, ook als het maar een hint is.
+    if (opties.length > 0) tips.push({ aankoop, opties: opties.sort((a, b) => isVervanger(a) - isVervanger(b)) })
   }
-  return tips.sort((a, b) => b.opties[0].minder - a.opties[0].minder)
+  const rang = (t: Tip) => voordeel(t) || (heeftTip(t) ? 0 : -1)
+  return tips.sort((a, b) => rang(b) - rang(a))
 }
+
+/** Het grootste zekere voordeel van een tip. Hints tellen niet mee. */
+export const voordeel = (t: Tip) => Math.max(0, ...t.opties.map((o) => o.minder ?? 0))
+
+/** Is er iets te winnen, of staat er alleen dat het elders niet goedkoper is? */
+export const heeftTip = (t: Tip) => t.opties.some((o) => o.minder === null || o.minder >= 0.05)
 
 /* ---------- Afgewezen voorstellen ---------- */
 
