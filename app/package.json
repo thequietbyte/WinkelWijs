@@ -9,13 +9,22 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "winkels": "node scripts/winkels-ophalen.ts"
+    "winkels": "node scripts/winkels-ophalen.ts",
+    "prijzen": "node scripts/prijzen-ophalen.ts",
+    "ocr": "node scripts/ocr-kopieren.mjs",
+    "predev": "npm run ocr",
+    "prebuild": "npm run ocr"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/gabarito": "^5.3.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
+    "@tesseract.js-data/nld": "^1.0.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
