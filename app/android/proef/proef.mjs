@@ -69,6 +69,8 @@ adb('install', '-r', APK)
 // Het welkomstscherm van een nieuwe Chrome vangt de terugknop op; op een echte telefoon is dat allang voorbij.
 sh('echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line')
 sh('am set-debug-app --persistent com.android.chrome')
+// Een pas gestarte emulator heeft niet meteen internet, en de app vraagt de winkels maar één keer.
+await tot('er is internet', () => sh('ping -c 1 -W 2 winkelwijs.pages.dev >/dev/null && echo ja || curl -sIm 5 https://winkelwijs.pages.dev >/dev/null && echo ja').includes('ja'), 120_000)
 const start = () => sh(`am start -W -n ${APP}/.MainActivity`)
 start()
 await tot('de app start', verbind)
