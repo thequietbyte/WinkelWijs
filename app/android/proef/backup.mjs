@@ -82,20 +82,22 @@ if (process.argv[2] === 'oud') {
 } else {
   if (!existsSync(KOPIE)) throw new Error('Geen back-up van het oude toestel')
   // Eerst zonder iets terug te zetten: een nieuwe telefoon die je als "nieuw" instelt.
-  sh('bmgr run')
   installeer()
   await uitslag('nieuw toestel, niets teruggezet bij het instellen')
   adb('uninstall', APP)
   // De lokale opslag kent map 2 als een vorig toestel.
   const basis = '/data/data/com.android.localtransport/files'
   console.log(adb('push', KOPIE, '/data/local/tmp/vorig'))
-  toon('klaargezet', `rm -rf ${basis}/2; cp -r /data/local/tmp/vorig ${basis}/2; chown -R $(stat -c %u:%g ${basis}/1) ${basis}/2; chmod -R 700 ${basis}/2; restorecon -RF ${basis}; ls -la ${basis}/2 ${basis}/2/_full`)
-  toon('beschikbare back-ups', 'bmgr list sets')
+  toon('klaargezet', `mkdir -p ${basis}; rm -rf ${basis}/2; cp -r /data/local/tmp/vorig ${basis}/2; chown -R system:system ${basis}/2; chmod -R 700 ${basis}/2; restorecon -RF ${basis}; ls -la ${basis}/2 ${basis}/2/_full`)
+  // Zolang Android zelf nog een back-up maakt, kan er niets teruggezet worden.
+  let sets = ''
+  for (let i = 0; i < 40 && !/^\s*2\s*:/m.test(sets); i++, await wacht(3000)) sets = sh('bmgr list sets')
+  console.log('--- beschikbare back-ups\n' + sets)
   // Dit doet de instelwizard ook: alles terugzetten terwijl de app er nog niet is.
   toon('terugzetten', 'bmgr restore 2')
   await wacht(10000)
   installeer()
   await uitslag('nieuw toestel, teruggezet bij het instellen, app daarna met de hand geïnstalleerd')
 }
-toon('logboek', `logcat -d | grep -iE "BackupManager|PFTBT|RestoreSession|FullRestore|RestoreEngine|LocalTransport" | grep -iE "${APP}|error|quota|ancest|restoreAtInstall|fail|signature" | tail -60`)
+toon('logboek', `logcat -b main,system -d -t 20000 | grep -iE "BackupManager|PFTBT|RestoreSession|FullRestore|RestoreEngine|LocalTransport" | grep -iE "${APP}|error|quota|ancest|restoreAtInstall|fail|signature" | tail -60`)
 process.exit(0)
