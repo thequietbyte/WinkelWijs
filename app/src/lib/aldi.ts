@@ -1,19 +1,8 @@
-// Leest de productpagina's van aldi.be. Alleen gebruikt door scripts/aldi-ophalen.ts en de tests;
-// de app zelf leest het resultaat in public/data/aldi.json.
+// Leest de productpagina's van aldi.be. Alleen gebruikt door scripts/prijzen-ophalen.ts en de tests;
+// de app zelf leest het resultaat in public/data/prijzen-aldi.json.
+import type { Maat, Product } from './prijslijst'
 
-export interface AldiProduct {
-  /** pad van de productpagina, zonder domein */
-  pad: string
-  naam: string
-  merk: string
-  /** soort product volgens Aldi, bv. "zuivel-eieren-en-boter/melk" */
-  groep: string
-  prijs: number
-  /** verpakking zoals op de site, bv. "6 x 50 cl" */
-  inhoud: string
-  /** prijs per kg, l, stuk, ... zoals Aldi die zelf vermeldt */
-  perEenheid: { prijs: number; eenheid: string } | null
-}
+const MATEN: Record<string, Maat> = { kg: 'kg', l: 'l', 'st.': 'stuk', wasbeurt: 'stuk' }
 
 const tekst = (html: string) =>
   html
@@ -29,9 +18,9 @@ const tekst = (html: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** Alle producten op één categoriepagina. Tegels zonder prijs worden overgeslagen. */
-export function leesTegels(html: string, groep: string): AldiProduct[] {
-  const producten: AldiProduct[] = []
+/** Alle producten op één categoriepagina. Zonder prijs per kg, liter of stuk valt er niets te vergelijken; die slaan we over. */
+export function leesTegels(html: string, groep: string): Product[] {
+  const producten: Product[] = []
   for (const tegel of html.split(/<div class="product-tile"/).slice(1)) {
     const veld = (id: string) => {
       const m = new RegExp(`data-testid="${id}"[^>]*>(.*?)</(?:p|h\\d|span)>`, 's').exec(tegel)
@@ -40,16 +29,17 @@ export function leesTegels(html: string, groep: string): AldiProduct[] {
     const naam = veld('product-name')
     const pad = /href="https:\/\/www\.aldi\.be(\/product\/[^"?#]+)"/.exec(tegel)?.[1]
     const prijs = Number(veld('tag-current-price-amount').replace(',', '.'))
-    if (!naam || !pad || !(prijs > 0)) continue
     const per = /^per (.+?) ?= ?(\d+(?:[.,]\d+)?)$/.exec(veld('tag-base-price'))
+    const maat = per ? MATEN[per[1]] : undefined
+    if (!naam || !pad || !(prijs > 0) || !per || !maat) continue
     producten.push({
-      pad,
+      id: pad,
       naam,
       merk: veld('brand-name').replace(/[®™]/g, '').trim(),
       groep,
       prijs,
       inhoud: veld('tag-sales-unit'),
-      perEenheid: per ? { prijs: Number(per[2].replace(',', '.')), eenheid: per[1] } : null,
+      per: { prijs: Number(per[2].replace(',', '.')), maat },
     })
   }
   return producten

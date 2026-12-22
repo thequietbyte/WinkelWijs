@@ -1,50 +1,44 @@
-import type { AldiProduct } from './aldi'
 import { rond } from './bedrag'
 import { regelTotaal, type Bon, type BonRegel } from './bonnen'
+import type { Maat, Prijslijst, Product } from './prijslijst'
 
-/** 'verpakking': de bon zegt niet hoeveel erin zit, dus alleen te vergelijken met hetzelfde artikel op een andere bon */
-export type Maat = 'kg' | 'l' | 'stuk' | 'verpakking'
 export interface Inhoud {
   hoeveel: number
   maat: Maat
 }
 
-/** Iets wat je elders kan kopen: van een eigen bon of uit het assortiment van Aldi. */
-export interface Aanbod {
-  id: string
+/** Iets wat je elders (of van een ander merk) kan kopen: uit een prijslijst of van een eigen bon. */
+export interface Aanbod extends Product {
   keten: string
-  naam: string
-  merk: string
-  /** soort product volgens Aldi, leeg bij een eigen bon */
-  groep: string
-  /** prijs van de verpakking (of per kg bij los gewogen) */
-  prijs: number
-  inhoud: string
-  per: { prijs: number; maat: Maat }
-  /** datum van de bon, of null als de prijs van de website komt */
+  /** datum van de bon, of null als de prijs uit een prijslijst komt */
   bonDatum: string | null
 }
 
-/** Je laatste aankoop van een artikel. */
+/** Een artikel dat je koopt, zoals op je laatste bon. */
 export interface Aankoop {
   sleutel: string
   naam: string
   keten: string
   winkelNaam: string
   datum: string
-  /** wat je betaalde, korting op dat artikel meegerekend */
-  betaald: number
+  /** aantal kg, liter, stuks of verpakkingen */
+  hoeveel: number
+  /** de prijs van nu als de winkel een prijslijst heeft, anders wat je betaalde (na korting) */
   per: { prijs: number; maat: Maat }
+  /** hetzelfde artikel in de prijslijst van die winkel */
+  product: Product | null
 }
 
-export interface Tip {
-  aankoop: Aankoop
+export interface Optie {
   aanbod: Aanbod
   minder: number
 }
 
-/** Per artikel: welk aanbod is goedgekeurd en wat is afgewezen. */
-export type Keuzes = Record<string, { ja?: string; nee: string[] }>
+export interface Tip {
+  aankoop: Aankoop
+  /** goedkopere vervangers, per winkel hoogstens één van hetzelfde en één van een ander merk, grootste voordeel eerst */
+  opties: Optie[]
+}
 
 /* ---------- Inhoud ---------- */
 
@@ -77,7 +71,7 @@ const ZELFDE_WOORD: Record<string, string> = {
   ongez: 'ongezouten', gez: 'gezouten', aardapp: 'aardappel', yog: 'yoghurt', yoghourt: 'yoghurt',
 }
 const STOPWOORDEN = new Set(
-  'met van de het een en of in voor op per bij aan zonder st stuk stuks pack pak pet blik fles brik doos zak pot ah boni everyday sugar the original regular all one'.split(' '),
+  'met van de het een en of in voor op per bij aan zonder st stuk stuks pack pak pet blik fles brik doos zak pot sugar the original orig regular taste all one bak pe glas coca'.split(' '),
 )
 
 const plat = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -117,7 +111,9 @@ function dekking(woord: string, andere: string[]): number {
   const letters = new Array<boolean>(woord.length).fill(false)
   for (const a of andere) {
     if (a.length < 3) continue
-    if ((woord.length >= 4 && a.startsWith(woord)) || (woord.length >= 3 && a.endsWith(woord))) return 1
+    // Achteraan staat wat het is, vooraan maar een kenmerk: paprikachips zijn chips, boterwafels geen boter.
+    if (woord.length >= 3 && a.endsWith(woord)) return 1
+    if (woord.length >= 4 && a.startsWith(woord)) letters.fill(true, 0, Math.ceil(woord.length / 2))
     if (a.length >= 4 && woord.startsWith(a)) letters.fill(true, 0, a.length)
     if (woord.endsWith(a)) letters.fill(true, woord.length - a.length)
   }
@@ -131,50 +127,84 @@ const ONGEZOUTEN = stam('ongezouten')
 /** Zulke woorden alleen maken twee producten nog niet gelijk: ongezouten boter is geen ongezouten noot. */
 const ZEGT_WEINIG = new Set([...SOORTEN, GEZOUTEN, ONGEZOUTEN, 'mini', 'high', 'extra', 'premium', 'verse', 'natuur', 'naturel', 'ultra', 'nutrition', 'classic', 'fijne'].map(stam))
 
-interface Woordenboek {
-  gewicht: (w: string) => number
-  kent: (w: string) => boolean
+/** Grove indeling, zodat lippenbalsem met colasmaak geen vervanger wordt voor cola. */
+const KLASSEN: [string, RegExp][] = [
+  ['dier', /dier|hond|kat/],
+  ['huis', /huishouden|onderhoud|niet-voeding/],
+  ['lichaam', /lichaam|parfum|gezondheid/],
+  ['baby', /^baby/],
+  ['vers', /groenten.*fruit/],
+  ['drank', /drank|dranken|water-frisdrank|wijn/],
+]
+const klasse = (groep: string) => (groep ? (KLASSEN.find(([, re]) => re.test(plat(groep)))?.[0] ?? 'eten') : null)
+
+interface Kandidaat {
+  aanbod: Aanbod
+  merk: string[]
+  woorden: string[]
+  groep: string[]
+  klasse: string | null
 }
 
-function maakWoordenboek(namen: string[][]): Woordenboek {
-  const telling = new Map<string, number>()
-  for (const n of namen) for (const w of n) telling.set(w, (telling.get(w) ?? 0) + 1)
-  const alle = [...telling.keys()]
-  const bekend = new Map<string, boolean>()
-  return {
-    gewicht: (w) => Math.log(1 + namen.length / (1 + (telling.get(w) ?? 0))) * (ZEGT_WEINIG.has(w) ? 0.3 : 1),
-    kent: (w) => {
-      let k = bekend.get(w)
-      if (k === undefined) {
-        k = telling.has(w) || (w.length >= 4 && alle.some((a) => a.startsWith(w) || a.endsWith(w) || (a.length >= 4 && w.endsWith(a))))
-        bekend.set(w, k)
-      }
-      return k
-    },
-  }
-}
-
-/** 0 tot 1: hoe goed twee artikelnamen op elkaar lijken. Onbekende woorden (meestal merken) tellen niet mee. */
-function gelijkenis(eigen: string[], ander: string[], groep: string[], boek: Woordenboek): number {
+/** 0 tot 1: hoe goed twee artikelnamen op elkaar lijken. Woorden die nergens anders voorkomen tellen niet mee. */
+function gelijkenis(eigen: string[], ander: string[], groep: string[], gewicht: (w: string) => number): number {
   if (SOORTEN.some((s) => eigen.includes(s) !== ander.includes(s))) return 0
   if ((eigen.includes(ONGEZOUTEN) && ander.includes(GEZOUTEN)) || (eigen.includes(GEZOUTEN) && ander.includes(ONGEZOUTEN))) return 0
   const deel = (van: string[], naar: string[]) => {
     let som = 0
     let totaal = 0
     for (const w of van) {
-      if (!boek.kent(w)) continue
-      som += dekking(w, naar) * boek.gewicht(w)
-      totaal += boek.gewicht(w)
+      som += dekking(w, naar) * gewicht(w)
+      totaal += gewicht(w)
     }
     return totaal > 0 ? som / totaal : 0
   }
-  // Een gedeeld kort woord ("gel", "mix") zegt te weinig.
-  if (!eigen.some((w) => !ZEGT_WEINIG.has(w) && w.length >= 3 && dekking(w, ander) > 0 && (w.length >= 4 || boek.gewicht(w) > 5))) return 0
-  // De categorie bij Aldi helpt ook: een proteïnereep in de groep chocolade past bij "Prot. Chocol. Bar".
+  // De categorie helpt ook: een proteïnereep in de groep chocolade past bij "Prot. Chocol. Bar".
   const a = deel(eigen, [...ander, ...groep])
   const b = deel(ander, eigen)
   return a + b > 0 ? (2 * a * b) / (a + b) : 0
 }
+
+/** Alles waarmee we vergelijken, met een index op woorden: duizenden producten één voor één nakijken duurt te lang. */
+export interface Catalogus {
+  lijsten: Map<string, Map<string, Kandidaat>>
+  perMerk: Map<string, Kandidaat[]>
+  opWoord: Map<string, Kandidaat[]>
+  aantal: number
+}
+
+export function maakCatalogus(lijsten: Prijslijst[]): Catalogus {
+  const c: Catalogus = { lijsten: new Map(), perMerk: new Map(), opWoord: new Map(), aantal: 0 }
+  const voegToe = <T,>(m: Map<string, T[]>, k: string, v: T) => {
+    const lijst = m.get(k)
+    if (lijst) lijst.push(v)
+    else m.set(k, [v])
+  }
+  for (const { keten, producten } of lijsten) {
+    const opNaam = new Map<string, Kandidaat>()
+    c.lijsten.set(keten, opNaam)
+    for (const p of producten) {
+      const merk = woorden(p.merk)
+      const eigen = woorden(p.naam)
+      const zonderMerk = eigen.filter((w) => !merk.includes(w))
+      const k: Kandidaat = {
+        aanbod: { ...p, keten, bonDatum: null },
+        merk,
+        // Bij "Coca-Cola" is het merk ook de naam van het product.
+        woorden: zegtIets(zonderMerk) ? zonderMerk : [...new Set([...merk, ...eigen])],
+        groep: woorden(p.groep.split('/').join(' ')),
+        klasse: klasse(p.groep),
+      }
+      c.aantal++
+      opNaam.set(artikelSleutel(`${p.merk}${p.naam}`), k)
+      if (p.merk) voegToe(c.perMerk, plat(p.merk), k)
+      for (const w of k.woorden) voegToe(c.opWoord, w, k)
+    }
+  }
+  return c
+}
+
+const zegtIets = (w: string[]) => w.some((x) => !ZEGT_WEINIG.has(x))
 
 /* ---------- Aankopen ---------- */
 
@@ -193,23 +223,24 @@ export function metKorting(regels: BonRegel[]): { regel: BonRegel; betaald: numb
   return uit
 }
 
-function perEenheid(r: BonRegel, betaald: number): { prijs: number; maat: Maat } {
-  if (r.eenheid === 'kg') return { prijs: betaald / r.aantal, maat: 'kg' }
-  const inhoud = leesInhoud(r.naam) ?? { hoeveel: 1, maat: 'verpakking' as const }
-  return { prijs: betaald / r.aantal / inhoud.hoeveel, maat: inhoud.maat }
-}
-
-/** De laatste keer dat je elk artikel kocht, per keten. */
-export function laatsteAankopen(bonnen: Bon[]): Aankoop[] {
+/** De laatste keer dat je elk artikel kocht, per keten, met de prijs van nu als we die kennen. */
+export function laatsteAankopen(bonnen: Bon[], catalogus: Catalogus): Aankoop[] {
   const laatste = new Map<string, Aankoop>()
   for (const b of bonnen.toSorted((x, y) => x.datum.localeCompare(y.datum))) {
     for (const { regel, betaald } of metKorting(b.regels)) {
       if (betaald <= 0 || /^leeggoed/i.test(regel.naam)) continue
       const keten = b.winkel.keten ?? b.winkel.naam
+      const product = catalogus.lijsten.get(keten)?.get(artikelSleutel(regel.naam))?.aanbod ?? null
+      const inhoud: Inhoud =
+        regel.eenheid === 'kg'
+          ? { hoeveel: 1, maat: 'kg' }
+          : product
+            ? { hoeveel: product.prijs / product.per.prijs, maat: product.per.maat }
+            : (leesInhoud(regel.naam) ?? { hoeveel: 1, maat: 'verpakking' })
+      const hoeveel = regel.aantal * inhoud.hoeveel
+      const per = product && product.per.maat === inhoud.maat ? product.per : { prijs: betaald / hoeveel, maat: inhoud.maat }
       const sleutel = `${plat(keten)}:${artikelSleutel(regel.naam)}`
-      laatste.set(sleutel, {
-        sleutel, naam: regel.naam, keten, winkelNaam: b.winkel.naam, datum: b.datum, betaald, per: perEenheid(regel, betaald),
-      })
+      laatste.set(sleutel, { sleutel, naam: regel.naam, keten, winkelNaam: b.winkel.naam, datum: b.datum, hoeveel, per, product })
     }
   }
   return [...laatste.values()]
@@ -217,117 +248,121 @@ export function laatsteAankopen(bonnen: Bon[]): Aankoop[] {
 
 /* ---------- Tips ---------- */
 
-const MATEN: Record<string, Maat> = { kg: 'kg', l: 'l', 'st.': 'stuk', wasbeurt: 'stuk' }
-
-export function aldiAanbod(producten: AldiProduct[]): Aanbod[] {
-  return producten.flatMap((p) => {
-    const maat = p.perEenheid ? MATEN[p.perEenheid.eenheid] : undefined
-    if (!p.perEenheid || !maat) return []
-    return { id: p.pad, keten: 'Aldi', naam: p.naam, merk: p.merk, groep: p.groep, prijs: p.prijs, inhoud: p.inhoud, per: { prijs: p.perEenheid.prijs, maat }, bonDatum: null }
-  })
-}
-
-const bonAanbod = (a: Aankoop): Aanbod => ({
-  id: `bon:${a.sleutel}`, keten: a.keten, naam: a.naam, merk: '', groep: '', prijs: rond(a.per.prijs * (leesInhoud(a.naam)?.hoeveel ?? 1)),
-  inhoud: '', per: a.per, bonDatum: a.datum,
-})
-
+/** Prijzen op oudere bonnen zijn intussen vaak gestegen, dus die stellen we niet meer voor. */
+const BON_GELDIG_DAGEN = 60
 const DREMPEL = 0.5
 /** Kleiner verschil is geen tip waard */
 const MIN_VERSCHIL = 0.05
-const MAX_VOORSTELLEN = 3
+/** Bijna even goede vervangers: dan wint de goedkoopste. */
+const SPELING = 0.1
 
-export interface Uitkomst {
-  /** goedgekeurd, grootste voordeel eerst */
-  tips: Tip[]
-  /** nog te bevestigen: per artikel het beste voorstel */
-  voorstellen: Tip[]
+/** Waar "Monster" voor staat, weten we van de andere producten van dat merk: energiedrank. */
+function soortVanMerk(producten: Kandidaat[], eigen: string[]): string[] {
+  const uit = new Set<string>()
+  for (const keten of new Set(producten.map((p) => p.aanbod.keten))) {
+    const van = producten.filter((p) => p.aanbod.keten === keten)
+    if (van.length < 3 && !van.some((p) => p.woorden.some((w) => eigen.includes(w) && !ZEGT_WEINIG.has(w)))) continue
+    for (const w of van[0].woorden) if (van.every((p) => p.woorden.includes(w))) uit.add(w)
+  }
+  return [...uit]
 }
 
-export function zoekTips(aankopen: Aankoop[], aldi: Aanbod[], keuzes: Keuzes): Uitkomst {
-  const pool = [...aldi, ...aankopen.map(bonAanbod)].map((aanbod) => {
-    const merk = woorden(aanbod.merk)
-    return { aanbod, merk, groep: woorden(aanbod.groep.split('/').at(-1) ?? ''), woorden: woorden(aanbod.naam), sleutel: artikelSleutel(aanbod.naam) }
-  })
-  const boek = maakWoordenboek(pool.slice(0, aldi.length).map((p) => p.woorden))
-  const uitkomst: Uitkomst = { tips: [], voorstellen: [] }
-
-  for (const aankoop of aankopen) {
-    const keuze = keuzes[aankoop.sleutel] ?? { nee: [] }
-    if (keuze.nee.length >= MAX_VOORSTELLEN) continue
-    const eigen = woorden(aankoop.naam)
-    const heeftMerk = (merk: string[]) => merk.length > 0 && merk.every((w) => eigen.includes(w))
-
-    // Een merknaam zegt vaak niet wat iets is ("Monster"). Verkoopt Aldi dat merk ook, dan weten we het van daar.
-    const vanMerk = pool.filter((p) => heeftMerk(p.merk))
-    const zonderMerk = eigen.filter((w) => !vanMerk.some((p) => p.merk.includes(w)))
-    const overlap = (p: (typeof pool)[number]) => p.woorden.filter((w) => zonderMerk.includes(w) && !ZEGT_WEINIG.has(w)).length
-    const gedeeld = vanMerk.length > 0 ? vanMerk[0].woorden.filter((w) => vanMerk.every((p) => p.woorden.includes(w))) : []
-    const soort = vanMerk.length >= 3 || vanMerk.some((p) => overlap(p) > 0) ? gedeeld : []
-    const gezocht = [...new Set([...zonderMerk, ...soort])]
-
-    const kandidaten = pool
-      .filter(({ aanbod: a }) => a.keten !== aankoop.keten && a.per.maat === aankoop.per.maat && a.per.prijs < aankoop.per.prijs * (1 - MIN_VERSCHIL) && !keuze.nee.includes(a.id))
-      .map((p) => {
-        // Alleen tussen bonnen: op de website heten heel verschillende dingen gewoon "Kipfilet".
-        const letterlijk = p.aanbod.bonDatum !== null && p.sleutel === artikelSleutel(aankoop.naam)
-        const zelfdeMerk = heeftMerk(p.merk)
-        const lijkt = (w: string[]) => gelijkenis(w, p.woorden, p.groep, boek)
-        const score = letterlijk ? 2 : Math.max(lijkt(gezocht), zelfdeMerk ? lijkt(eigen) : 0)
-        return { p, letterlijk, score: score + (zelfdeMerk && score > 0.3 ? 0.25 : 0) }
-      })
-      .filter((k) => k.score >= DREMPEL)
-      .sort((a, b) => b.score - a.score || a.p.aanbod.per.prijs - b.p.aanbod.per.prijs)
-
-    const maakTip = (k: (typeof kandidaten)[number]): Tip => ({
-      aankoop, aanbod: k.p.aanbod, minder: rond(aankoop.betaald * (1 - k.p.aanbod.per.prijs / aankoop.per.prijs)),
-    })
-    if (keuze.ja) {
-      const gekozen = pool.find((p) => p.aanbod.id === keuze.ja)
-      if (gekozen) {
-        // Is het intussen niet meer goedkoper, dan is er ook geen nieuw voorstel nodig.
-        const nu = kandidaten.find((k) => k.p === gekozen)
-        if (nu) uitkomst.tips.push(maakTip(nu))
-        continue
-      }
+/** Zoekt goedkopere vervangers in de winkels van `ketens`. `afgewezen` bevat sleutels van `optieSleutel`. */
+export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], afgewezen: ReadonlySet<string>, vandaag: string): Tip[] {
+  const grens = new Date(Date.parse(vandaag) - BON_GELDIG_DAGEN * 86_400_000).toISOString().slice(0, 10)
+  // Winkels zonder prijslijst kennen we alleen van recente eigen bonnen.
+  const vanBonnen = aankopen
+    .filter((a) => !c.lijsten.has(a.keten) && a.datum >= grens)
+    .map((a): Kandidaat => ({
+      aanbod: {
+        id: `bon:${a.sleutel}`, keten: a.keten, merk: '', naam: a.naam, inhoud: '', groep: '',
+        prijs: rond(a.per.prijs * (leesInhoud(a.naam)?.hoeveel ?? 1)), per: a.per, bonDatum: a.datum,
+      },
+      merk: [], woorden: woorden(a.naam), groep: [], klasse: null,
+    }))
+  const gewicht = (w: string) => {
+    const n = c.opWoord.get(w)?.length ?? 0
+    return n === 0 && !kent(w) ? 0 : Math.log(1 + (c.aantal + 1) / (1 + n)) * (ZEGT_WEINIG.has(w) ? 0.3 : 1)
+  }
+  const alleWoorden = [...c.opWoord.keys()]
+  const verwant = new Map<string, string[]>()
+  /** Woorden in de catalogus die (een deel van) dit woord bevatten. */
+  const verwante = (w: string) => {
+    let v = verwant.get(w)
+    if (!v) {
+      v = alleWoorden.filter((x) => dekking(x, [w]) > 0 || dekking(w, [x]) > 0)
+      verwant.set(w, v)
     }
-    const beste = kandidaten.at(0)
-    if (beste?.letterlijk) uitkomst.tips.push(maakTip(beste))
-    else if (beste) uitkomst.voorstellen.push(maakTip(beste))
+    return v
   }
-  const grootsteEerst = (a: Tip, b: Tip) => b.minder - a.minder
-  uitkomst.tips.sort(grootsteEerst)
-  uitkomst.voorstellen.sort(grootsteEerst)
-  return uitkomst
+  const kent = (w: string) => verwante(w).length > 0
+
+  const tips: Tip[] = []
+  for (const aankoop of aankopen) {
+    const eigen = woorden(aankoop.naam)
+    const naam = plat(aankoop.naam)
+    const merkNaam = aankoop.product
+      ? plat(aankoop.product.merk)
+      : ([...c.perMerk.keys()].filter((m) => naam.startsWith(`${m} `) || naam === m).sort((a, b) => b.length - a.length)[0] ?? '')
+    const merk = woorden(merkNaam)
+    // Van een lang merk ("DUYVIS CRAC-A-NUT") zeggen de latere woorden vaak wat het is.
+    const zonderMerk = eigen.filter((w) => w !== merk[0] && (merk.length > 2 || !merk.includes(w)))
+    const gezocht = [...new Set([...(zegtIets(zonderMerk) ? zonderMerk : eigen), ...soortVanMerk(c.perMerk.get(merkNaam) ?? [], zonderMerk)])]
+    const eigenKlasse = aankoop.product ? klasse(aankoop.product.groep) : null
+    const zelfdeNaam = artikelSleutel(aankoop.naam)
+
+    const mogelijk = new Set(vanBonnen)
+    for (const w of gezocht) {
+      if (ZEGT_WEINIG.has(w)) continue
+      for (const v of verwante(w)) for (const k of c.opWoord.get(v) ?? []) mogelijk.add(k)
+    }
+    const besten = new Map<string, { k: Kandidaat; score: number }[]>()
+    for (const k of mogelijk) {
+      const a = k.aanbod
+      if (!ketens.includes(a.keten) || a.per.maat !== aankoop.per.maat || a.per.prijs >= aankoop.per.prijs * (1 - MIN_VERSCHIL)) continue
+      if (a.id === aankoop.product?.id || a.id === `bon:${aankoop.sleutel}` || (a.bonDatum && a.keten === aankoop.keten)) continue
+      if (eigenKlasse && k.klasse && eigenKlasse !== k.klasse) continue
+      // Binnen één prijslijst zijn de categorieën goed te vergelijken.
+      if (aankoop.product?.groep && a.keten === aankoop.keten && a.groep && a.groep !== aankoop.product.groep) continue
+      if (afgewezen.has(optieSleutel(aankoop, a))) continue
+      const zelfdeMerk = merk.length > 0 && k.merk.join() === merk.join()
+      const score = a.bonDatum && artikelSleutel(a.naam) === zelfdeNaam ? 2 : gelijkenis(gezocht, k.woorden, k.groep, gewicht)
+      if (a.per.maat === 'verpakking' && score < 2) continue
+      if (score < DREMPEL) continue
+      const vak = `${a.keten}|${zelfdeMerk}`
+      const lijst = besten.get(vak)
+      if (lijst) lijst.push({ k, score })
+      else besten.set(vak, [{ k, score }])
+    }
+    const opties = [...besten.values()].map((lijst): Optie => {
+      const top = Math.max(...lijst.map((x) => x.score))
+      const { aanbod } = lijst.filter((x) => x.score >= top - SPELING).reduce((a, b) => (b.k.aanbod.per.prijs < a.k.aanbod.per.prijs ? b : a)).k
+      return { aanbod, minder: rond(aankoop.hoeveel * (aankoop.per.prijs - aanbod.per.prijs)) }
+    }).filter((o) => o.minder >= 0.05)
+    if (opties.length > 0) tips.push({ aankoop, opties: opties.sort((a, b) => b.minder - a.minder) })
+  }
+  return tips.sort((a, b) => b.opties[0].minder - a.opties[0].minder)
 }
 
-/* ---------- Bewaren en ophalen ---------- */
+/* ---------- Afgewezen voorstellen ---------- */
 
-const SLEUTEL = 'winkelwijs.tipkeuzes.v1'
+export const optieSleutel = (aankoop: Aankoop, aanbod: Aanbod) => `${aankoop.sleutel}>${aanbod.keten}:${aanbod.id}`
 
-export function laadKeuzes(opslag: Pick<Storage, 'getItem'> = localStorage): Keuzes {
+const SLEUTEL = 'winkelwijs.afgewezen.v1'
+
+export function laadAfgewezen(opslag: Pick<Storage, 'getItem'> = localStorage): Set<string> {
   try {
-    return (JSON.parse(opslag.getItem(SLEUTEL) ?? '{}') as Keuzes | null) ?? {}
+    const lijst: unknown = JSON.parse(opslag.getItem(SLEUTEL) ?? '[]')
+    return new Set(Array.isArray(lijst) ? (lijst as string[]) : [])
   } catch {
-    return {}
+    return new Set()
   }
 }
 
-export function bewaarKeuzes(k: Keuzes, opslag: Pick<Storage, 'setItem'> = localStorage): void {
+export function bewaarAfgewezen(a: ReadonlySet<string>, opslag: Pick<Storage, 'setItem'> = localStorage): void {
   try {
-    opslag.setItem(SLEUTEL, JSON.stringify(k))
+    opslag.setItem(SLEUTEL, JSON.stringify([...a]))
   } catch {
     // Opslag vol of geblokkeerd: de keuze geldt dan alleen zolang de app open is.
   }
-}
-
-export interface AldiPrijzen {
-  bijgewerkt: string
-  producten: AldiProduct[]
-}
-
-export async function haalAldi(signaal?: AbortSignal): Promise<AldiPrijzen> {
-  const r = await fetch('/data/aldi.json', { signal: signaal })
-  if (!r.ok) throw new Error(`HTTP ${r.status}`)
-  return (await r.json()) as AldiPrijzen
 }

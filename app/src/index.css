@@ -148,26 +148,16 @@ footer { margin-top: 1.5rem; padding: 0 .5rem; font-size: .875rem; color: var(--
 .bespaarkop p { margin: 0 0 0 auto; text-align: right; font-size: .9375rem; line-height: 1.2; }
 .bespaarkop strong { display: block; font: 700 1.625rem/1.15 var(--kopletter); }
 .besparen > * + * { margin-top: .875rem; }
-.winst { padding: .1875rem .625rem; border-radius: 13px; background: var(--geel); font-size: .9375rem; font-weight: 600; white-space: nowrap; }
-.voorstel { padding: 1rem 1.125rem 1.125rem; }
-.voorstel dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .875rem; margin: .75rem 0; }
-.voorstel dt { font-size: .875rem; font-weight: 600; color: var(--groen); }
-.voorstel dd { margin: .125rem 0 0; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
-.voorstel dd.sub { font-size: .9375rem; font-weight: 400; }
-.voorstel .knop { min-height: 48px; font-size: 1rem; }
-.voorstel .knop.zacht { flex: .6; }
-.tipgroep { padding: .75rem 1rem .125rem; }
-.tipgroep header { display: flex; align-items: center; gap: .625rem; padding-bottom: .625rem; }
-.tipgroep h2 { flex: 1; font-size: 1.125rem; }
-.tipgroep li { border-top: 1px solid var(--lijn); }
-.tip { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .75rem; align-items: baseline; align-content: center; width: 100%; min-height: 58px; padding: .5rem 0; border: 0; background: none; text-align: left; }
-.tip strong { line-height: 1.25; }
-.tip small { font-size: .875rem; line-height: 1.3; color: var(--zacht); overflow-wrap: anywhere; }
-.tip :nth-child(even) { text-align: right; white-space: nowrap; }
-.tip .minder { font-weight: 600; color: var(--groen); }
-.tipuitleg { margin-bottom: .75rem; padding: .625rem .75rem .125rem; border-radius: 12px; background: #fff6d6; font-size: .9375rem; }
-.tipuitleg .tekstknop { padding: 0; font-size: .9375rem; }
-.meer { width: 100%; border-top: 1px solid var(--lijn); font-size: .9375rem; }
+.tipkaart { padding: .875rem .5rem .25rem 1rem; }
+.tipkaart > h2 { font: 600 1.0625rem/1.25 'Figtree Variable', system-ui, sans-serif; overflow-wrap: anywhere; }
+.tipkaart > .sub { padding-bottom: .625rem; font-size: .9375rem; }
+.optie { display: grid; grid-template-columns: 30px minmax(0, 1fr) 40px; column-gap: .625rem; align-items: center; min-height: 60px; padding: .5rem 0; border-top: 1px solid var(--lijn); }
+.optie .naam strong { font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
+.optie .naam small { font-size: .875rem; }
+.optieprijs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .1875rem .5rem; margin-top: .1875rem; }
+.optie .kaal { width: 40px; color: var(--zacht); }
+.winst { padding: .1875rem .5rem; border-radius: 13px; background: var(--groen-tint); color: var(--groen); font-size: .875rem; font-weight: 600; white-space: nowrap; }
+.optie:first-child .winst { background: var(--geel); color: var(--inkt); }
 .link { text-decoration: underline; }
 
 /* Scannen */

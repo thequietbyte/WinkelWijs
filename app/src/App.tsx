@@ -68,6 +68,11 @@ export default function App() {
     [instellingen.hoofdWinkelId, instellingen.extraWinkelIds],
   )
 
+  const eigenKetens = useMemo(
+    () => [...new Set(winkels.filter((w) => eigenIds.includes(w.id)).map((w) => w.keten ?? w.naam))],
+    [winkels, eigenIds],
+  )
+
   const winkelScherm = (knop: string, klaar: () => void, terug: () => void) => (
     <KiesWinkels
       winkels={winkels}
@@ -196,7 +201,7 @@ export default function App() {
     )
   } else if (scherm === 'besparen') {
     tab = 'besparen'
-    inhoud = <Besparen bonnen={bonnen} metAldi={winkels.some((w) => w.keten === 'Aldi' && eigenIds.includes(w.id))} />
+    inhoud = <Besparen bonnen={bonnen} ketens={eigenKetens} vandaag={nu} />
   } else if (scherm === 'winkels') {
     tab = 'winkels'
     inhoud = <MijnWinkels instellingen={instellingen} winkels={winkels} bezig={bezig} fout={fout} />

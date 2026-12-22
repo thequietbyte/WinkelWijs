@@ -1,68 +1,59 @@
 import { useEffect, useMemo, useState } from 'react'
 import { euro, rond } from '../lib/bedrag'
 import type { Bon } from '../lib/bonnen'
+import { haalPrijslijst, MET_PRIJSLIJST, type Maat, type Prijslijst } from '../lib/prijslijst'
 import { adres } from '../lib/route'
-import {
-  aldiAanbod, bewaarKeuzes, haalAldi, laadKeuzes, laatsteAankopen, zoekTips,
-  type AldiPrijzen, type Keuzes, type Maat, type Tip,
-} from '../lib/tips'
+import { bewaarAfgewezen, laadAfgewezen, laatsteAankopen, maakCatalogus, optieSleutel, zoekTips, type Aanbod } from '../lib/tips'
+import { Kruis } from '../onderdelen/Iconen'
 import { Kop } from '../onderdelen/Kop'
 import { WinkelIcoon } from '../onderdelen/WinkelIcoon'
 
 const dag = (datum: string) => new Date(datum).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long' })
 const perMaat = (p: { prijs: number; maat: Maat }) => (p.maat === 'verpakking' ? euro(p.prijs) : `${euro(p.prijs)} per ${p.maat}`)
-const productNaam = ({ aanbod: { merk, naam, inhoud } }: Tip) =>
-  [merk && !naam.toLowerCase().startsWith(merk.toLowerCase()) ? merk : '', naam, inhoud && `(${inhoud})`].filter(Boolean).join(' ')
-const tipSleutel = (t: Tip) => t.aankoop.sleutel
-const optellen = (tips: Tip[]) => rond(tips.reduce((s, t) => s + t.minder, 0))
+const productNaam = ({ merk, naam, inhoud }: Aanbod) => {
+  const metMerk = merk && !naam.toLowerCase().startsWith(merk.toLowerCase()) ? `${merk} ${naam}` : naam
+  // Aldi vermeldt de inhoud apart, soms ook al in de naam.
+  return inhoud && !metMerk.includes(inhoud) ? `${metMerk}, ${inhoud}` : metMerk
+}
 
-/** Meer dan dit aantal tips per winkel klapt in, zodat het scherm kort blijft. */
-const ZICHTBAAR = 3
-
-function useAldi(aan: boolean) {
-  const [aldi, setAldi] = useState<AldiPrijzen | null>(null)
-  const [fout, setFout] = useState(false)
+/** Haalt de prijslijsten op. `null` zolang ze laden. */
+function usePrijslijsten(ketens: string, aan: boolean) {
+  const [staat, setStaat] = useState<{ ketens: string; lijsten: Prijslijst[]; mislukt: string[] } | null>(null)
   useEffect(() => {
     if (!aan) return
     const ac = new AbortController()
-    haalAldi(ac.signal)
-      .then(setAldi)
-      .catch(() => !ac.signal.aborted && setFout(true))
+    const namen = ketens.split('|').filter((k) => k in MET_PRIJSLIJST)
+    void Promise.allSettled(namen.map((k) => haalPrijslijst(k, ac.signal))).then((uit) => {
+      if (ac.signal.aborted) return
+      setStaat({
+        ketens,
+        lijsten: uit.flatMap((u) => (u.status === 'fulfilled' ? [u.value] : [])),
+        mislukt: namen.filter((_, i) => uit[i].status === 'rejected'),
+      })
+    })
     return () => ac.abort()
-  }, [aan])
-  return { aldi: aan ? aldi : null, bezig: aan && !aldi && !fout, fout: aan && fout }
+  }, [ketens, aan])
+  return staat?.ketens === ketens ? staat : null
 }
 
-export function Besparen({ bonnen, metAldi }: { bonnen: Bon[]; metAldi: boolean }) {
-  const [keuzes, setKeuzes] = useState<Keuzes>(() => laadKeuzes())
-  const [open, setOpen] = useState<string | null>(null)
-  const [alles, setAlles] = useState<string[]>([])
-  const { aldi, bezig, fout } = useAldi(metAldi && bonnen.length > 0)
+/** Goedkopere vervangers voor wat je koopt, van een ander merk of uit een andere winkel. Alles staat meteen open. */
+export function Besparen({ bonnen, ketens, vandaag }: { bonnen: Bon[]; ketens: string[]; vandaag: string }) {
+  const [afgewezen, setAfgewezen] = useState(() => laadAfgewezen())
+  // Ook van winkels waar je kocht maar die je niet koos, willen we de prijs van nu kennen.
+  const nodig = [...new Set([...ketens, ...bonnen.map((b) => b.winkel.keten ?? b.winkel.naam)])].sort().join('|')
+  const prijzen = usePrijslijsten(nodig, bonnen.length > 0)
 
-  const aankopen = useMemo(() => laatsteAankopen(bonnen), [bonnen])
-  const aanbod = useMemo(() => (aldi ? aldiAanbod(aldi.producten) : []), [aldi])
-  const { tips, voorstellen } = useMemo(() => zoekTips(aankopen, aanbod, keuzes), [aankopen, aanbod, keuzes])
+  const catalogus = useMemo(() => (prijzen ? maakCatalogus(prijzen.lijsten) : null), [prijzen])
+  const aankopen = useMemo(() => (catalogus ? laatsteAankopen(bonnen, catalogus) : []), [bonnen, catalogus])
+  const tips = useMemo(
+    () => (catalogus ? zoekTips(aankopen, catalogus, ketens, afgewezen, vandaag) : []),
+    [aankopen, catalogus, ketens, afgewezen, vandaag],
+  )
 
-  const kies = (t: Tip, goed: boolean) => {
-    const oud = keuzes[tipSleutel(t)] ?? { nee: [] }
-    const nieuw = { ...keuzes, [tipSleutel(t)]: goed ? { ...oud, ja: t.aanbod.id } : { nee: [...oud.nee, t.aanbod.id] } }
-    setKeuzes(nieuw)
-    bewaarKeuzes(nieuw)
+  const zet = (nieuw: Set<string>) => {
+    setAfgewezen(nieuw)
+    bewaarAfgewezen(nieuw)
   }
-  const opnieuw = () => {
-    const nieuw = Object.fromEntries(Object.entries(keuzes).flatMap(([k, v]) => (v.ja ? [[k, { ja: v.ja, nee: [] }]] : [])))
-    setKeuzes(nieuw)
-    bewaarKeuzes(nieuw)
-  }
-
-  const groepen = [...new Set(tips.map((t) => t.aanbod.keten))]
-    .map((keten) => {
-      const eigen = tips.filter((t) => t.aanbod.keten === keten)
-      return { keten, eigen, totaal: optellen(eigen) }
-    })
-    .sort((a, b) => b.totaal - a.totaal)
-  const voorstel = voorstellen.at(0)
-  const afgewezen = Object.values(keuzes).some((k) => k.nee.length > 0)
 
   if (bonnen.length === 0) {
     return (
@@ -78,6 +69,7 @@ export function Besparen({ bonnen, metAldi }: { bonnen: Bon[]; metAldi: boolean 
     )
   }
 
+  const zonderLijst = ketens.filter((k) => !(k in MET_PRIJSLIJST))
   return (
     <>
       <Kop soort="geel">
@@ -85,89 +77,64 @@ export function Besparen({ bonnen, metAldi }: { bonnen: Bon[]; metAldi: boolean 
           <h1>Besparen</h1>
           {tips.length > 0 && (
             <p>
-              op je laatste aankopen <strong>{euro(optellen(tips))} minder</strong>
+              tot <strong>{euro(rond(tips.reduce((s, t) => s + t.opties[0].minder, 0)))} minder</strong>
             </p>
           )}
         </div>
       </Kop>
       <main className="inhoud besparen">
-        {bezig && <p className="intro" role="status">Prijzen van Aldi ophalen…</p>}
-        {fout && <p className="intro" role="alert">De prijzen van Aldi zijn nu niet te laden. Probeer het straks opnieuw.</p>}
-
-        {voorstel && (
-          <section className="kaart voorstel" aria-live="polite">
-            <p className="sub">Is dit een goede vervanger?{voorstellen.length > 1 && ` Hierna nog ${voorstellen.length - 1}.`}</p>
-            <dl>
-              <div>
-                <dt>Nu bij {voorstel.aankoop.winkelNaam}</dt>
-                <dd>{voorstel.aankoop.naam}</dd>
-                <dd className="sub">{perMaat(voorstel.aankoop.per)}</dd>
-              </div>
-              <div>
-                <dt>Bij {voorstel.aanbod.keten}</dt>
-                <dd>{productNaam(voorstel)}</dd>
-                <dd className="sub">{perMaat(voorstel.aanbod.per)}</dd>
-              </div>
-            </dl>
-            <p><span className="winst">{euro(voorstel.minder)} minder</span> voor evenveel als vorige keer</p>
-            <div className="knoppen">
-              <button className="knop zacht" onClick={() => kies(voorstel, false)}>Nee</button>
-              <button className="knop" onClick={() => kies(voorstel, true)}>Ja, goede tip</button>
-            </div>
-          </section>
+        {!prijzen && <p className="intro" role="status">Prijzen vergelijken…</p>}
+        {prijzen && prijzen.mislukt.length > 0 && (
+          <p className="intro" role="alert">De prijzen van {prijzen.mislukt.join(' en ')} zijn nu niet te laden. Probeer het straks opnieuw.</p>
         )}
+        {tips.length > 0 && <p className="sub">Zoveel minder voor evenveel als je de laatste keer kocht. Past iets niet? Haal het weg met het kruisje.</p>}
 
-        {groepen.map(({ keten, eigen, totaal }) => {
-          const helemaal = alles.includes(keten) || eigen.length <= ZICHTBAAR + 1
-          const rest = eigen.slice(ZICHTBAAR)
-          return (
-            <section key={keten} className="kaart tipgroep">
-              <header>
-                <WinkelIcoon winkel={{ id: keten, keten }} maat={34} />
-                <h2>Bij {keten}</h2>
-                <span className="winst">{euro(totaal)} minder</span>
-              </header>
-              <ul>
-                {(helemaal ? eigen : eigen.slice(0, ZICHTBAAR)).map((t) => {
-                  const isOpen = open === tipSleutel(t)
-                  return (
-                    <li key={tipSleutel(t)}>
-                      <button className="tip" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : tipSleutel(t))}>
-                        <strong>{productNaam(t)}</strong>
-                        <strong>{euro(t.aanbod.prijs)}</strong>
-                        <small>nu {t.aankoop.naam}</small>
-                        <small className="minder">{euro(t.minder)} minder</small>
-                      </button>
-                      {isOpen && (
-                        <div className="tipuitleg">
-                          <p>
-                            Op {dag(t.aankoop.datum)} betaalde je {euro(t.aankoop.betaald)} bij {t.aankoop.winkelNaam}, dat is {perMaat(t.aankoop.per)}. Hier
-                            is het {perMaat(t.aanbod.per)}. {t.aanbod.bonDatum ? `Die prijs komt van je bon van ${dag(t.aanbod.bonDatum)}.` : 'Die prijs komt van de website van Aldi.'}
-                          </p>
-                          <button className="tekstknop" onClick={() => kies(t, false)}>Toch geen goede vervanger</button>
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-              {eigen.length > ZICHTBAAR + 1 && (
-                <button className="tekstknop meer" onClick={() => setAlles((a) => (helemaal ? a.filter((k) => k !== keten) : [...a, keten]))}>
-                  {helemaal ? 'Toon minder' : `Nog ${rest.length} tips, samen ${euro(optellen(rest))}`}
-                </button>
-              )}
-            </section>
-          )
-        })}
+        {tips.map(({ aankoop, opties }) => (
+          <section key={aankoop.sleutel} className="kaart tipkaart">
+            <h2>{aankoop.naam}</h2>
+            <p className="sub">
+              {aankoop.product ? `Nu ${perMaat(aankoop.per)} bij ${aankoop.winkelNaam}` : `${perMaat(aankoop.per)} bij ${aankoop.winkelNaam} op ${dag(aankoop.datum)}`}
+            </p>
+            <ul>
+              {opties.map(({ aanbod, minder }) => (
+                <li key={`${aanbod.keten}:${aanbod.id}`} className="optie">
+                  <WinkelIcoon winkel={{ id: aanbod.keten, keten: aanbod.keten }} maat={30} />
+                  <span className="naam">
+                    <strong>{productNaam(aanbod)}</strong>
+                    <span className="optieprijs">
+                      <small>
+                        {aanbod.keten}, {euro(aanbod.prijs)}
+                        {aanbod.per.maat !== 'verpakking' && ` (${perMaat(aanbod.per)})`}
+                        {aanbod.bonDatum && `, je bon van ${dag(aanbod.bonDatum)}`}
+                      </small>
+                      <span className="winst">{euro(minder)} minder</span>
+                    </span>
+                  </span>
+                  <button
+                    className="kaal"
+                    aria-label={`${productNaam(aanbod)} is geen goede vervanger`}
+                    onClick={() => zet(new Set(afgewezen).add(optieSleutel(aankoop, aanbod)))}
+                  >
+                    <Kruis />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
 
-        {!bezig && !fout && tips.length === 0 && !voorstel && (
+        {prijzen && tips.length === 0 && prijzen.mislukt.length === 0 && (
           <p className="intro">Geen tips op dit moment. Voeg meer bonnetjes toe, dan kunnen we meer vergelijken.</p>
         )}
-        {!metAldi && <p className="intro">Kies ook een Aldi bij <a className="link" href={adres('winkels')}>Winkels</a>, dan vergelijken we met hun prijzen.</p>}
-        {!voorstel && afgewezen && (
-          <button className="tekstknop" onClick={opnieuw}>Afgewezen voorstellen opnieuw bekijken</button>
+        {afgewezen.size > 0 && (
+          <button className="tekstknop" onClick={() => zet(new Set())}>Weggehaalde tips terugzetten</button>
         )}
-        {aldi && <footer>Prijzen van aldi.be, opgehaald op {dag(aldi.bijgewerkt)}. In de winkel kan de prijs anders zijn.</footer>}
+        {prijzen && prijzen.lijsten.length > 0 && (
+          <footer>
+            {prijzen.lijsten.map((l) => `Prijzen van ${l.keten}: ${dag(l.bijgewerkt)}.`).join(' ')} In jouw winkel kan de prijs anders zijn.
+            {zonderLijst.length > 0 && ` Van ${zonderLijst.join(' en ')} kennen we alleen de prijzen op je eigen bonnen.`}
+          </footer>
+        )}
       </main>
     </>
   )

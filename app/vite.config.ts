@@ -29,7 +29,7 @@ export default defineConfig({
             options: { cacheName: 'bonlezer' },
           },
           {
-            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/data\/(winkels|aldi)\.json$/.test(url.pathname),
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/data\/(winkels|prijzen-[a-z]+)\.json$/.test(url.pathname),
             handler: 'NetworkFirst',
             options: { cacheName: 'winkels' },
           },

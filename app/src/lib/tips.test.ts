@@ -1,31 +1,44 @@
 import { describe, expect, it } from 'vitest'
-import { leesGroepen, leesTegels, type AldiProduct } from './aldi'
+import { leesGroepen, leesTegels } from './aldi'
 import type { Bon, BonRegel } from './bonnen'
-import { aldiAanbod, laatsteAankopen, leesInhoud, metKorting, zoekTips, type Keuzes } from './tips'
+import { leesColruyt, nieuwsteBestand } from './colruyt'
+import { pakIn, pakUit, type Bestand, type Maat, type Prijslijst, type Product } from './prijslijst'
+import { laatsteAankopen, leesInhoud, maakCatalogus, metKorting, optieSleutel, zoekTips, type Tip } from './tips'
 
 const regel = (naam: string, aantal: number, prijs: number, eenheid: BonRegel['eenheid'] = 'stuk'): BonRegel => ({ naam, aantal, prijs, eenheid })
 const bon = (keten: string, datum: string, ...regels: BonRegel[]): Bon => ({
   id: keten + datum, winkel: { id: keten, naam: keten, keten, adres: '' }, datum, regels,
 })
-const product = (merk: string, naam: string, prijs: number, per: number, eenheid = 'kg', groep = 'a/b'): AldiProduct => ({
-  pad: `/product/${merk}-${naam}`, merk, naam, prijs, inhoud: '', groep, perEenheid: { prijs: per, eenheid },
+const product = (merk: string, naam: string, prijs: number, per: number, maat: Maat = 'kg', groep = ''): Product => ({
+  id: `${merk} ${naam}`, merk, naam, prijs, inhoud: '', groep, per: { prijs: per, maat },
 })
-const ASSORTIMENT = [
-  product('MILSANI', 'Halfvolle melk', 0.95, 0.95, 'l'),
-  product('MILSANI', 'Volle melk', 0.89, 0.89, 'l'),
-  product('MONSTER', 'Energiedrank', 1.75, 3.5, 'l'),
-  product('MONSTER', 'Energiedrank zero sugar ultra', 1.29, 2.58, 'l'),
-  product('MONSTER', 'Energiedrank mango', 1.75, 3.5, 'l'),
-  product('GOLDEN POWER', 'Energiedrank zero', 0.49, 1.96, 'l'),
-  product('CHOCOMEL', 'Chocolademelk', 1.29, 1.29, 'l'),
-  product('ALDI SPORTS', 'Proteïnerepen, 7 st.', 5.99, 19.02, 'kg', 'snoep/chocolade'),
-  product('OLÉ', 'Chocoladewafeltje, 10 st.', 3.99, 12.09),
-  product('JOY NUTS', 'Borrelnoten', 1.25, 5),
-  product('DUYVIS', 'Crac-A-Nut', 2.83, 7.08),
-  product('', 'Appels', 1.99, 1.99),
-]
-const tipsVoor = (bonnen: Bon[], keuzes: Keuzes = {}) => zoekTips(laatsteAankopen(bonnen), aldiAanbod(ASSORTIMENT), keuzes)
-const namen = (t: { aankoop: { naam: string }; aanbod: { naam: string } }[]) => t.map((x) => [x.aankoop.naam, x.aanbod.naam])
+const lijst = (keten: string, ...producten: Product[]): Prijslijst => ({ keten, bijgewerkt: '2026-12-22T00:00:00Z', producten })
+const COLRUYT = lijst('Colruyt',
+  product('COCA-COLA', 'Zero Sugar 1,5L', 2.23, 1.49, 'l', 'Dranken'),
+  product('COCA-COLA', 'Regular Original Taste 1,5L', 2.27, 1.52, 'l', 'Dranken'),
+  product('EVERYDAY', 'cola regular 1,5L', 0.56, 0.374, 'l', 'Dranken'),
+  product('EVERYDAY', 'cola zero 1,5L', 0.55, 0.364, 'l', 'Dranken'),
+  product('MONSTER', 'Zero Sugar Ultra blik 50cl', 1.28, 2.56, 'l', 'Dranken'),
+  product('BONI', 'volle melk 1L', 0.99, 0.99, 'l', 'Zuivel'),
+  product('BONI', 'boterbonen 1kg', 2.99, 2.99, 'kg', 'Conserven'),
+  product('IMPERIAL', 'boter ongezouten 250g', 3.99, 15.96, 'kg', 'Zuivel'),
+)
+const ALDI = lijst('Aldi',
+  product('RIVER', 'Cola', 0.57, 0.38, 'l', 'water-frisdrank/frisdrank'),
+  product('COCA-COLA', 'Coca-Cola regular', 8.95, 1.12, 'l', 'water-frisdrank/frisdrank'),
+  product('LACURA', 'Shampoo cola', 0.1, 0.1, 'l', 'lichaamsverzorging/haar'),
+  product('MILSANI', 'Halfvolle melk', 0.85, 0.85, 'l', 'zuivel/melk'),
+  product('MONSTER', 'Energiedrank', 1.75, 3.5, 'l', 'water-frisdrank/energy'),
+  product('MONSTER', 'Energiedrank zero sugar ultra', 1.29, 2.58, 'l', 'water-frisdrank/energy'),
+  product('MONSTER', 'Energiedrank mango', 1.75, 3.5, 'l', 'water-frisdrank/energy'),
+  product('GOLDEN POWER', 'Energiedrank zero', 0.49, 1.96, 'l', 'water-frisdrank/energy'),
+)
+const VANDAAG = '2026-12-22'
+const tipsVoor = (bonnen: Bon[], afgewezen: string[] = [], ketens = ['Colruyt', 'Aldi', 'Delhaize'], lijsten = [COLRUYT, ALDI]) => {
+  const c = maakCatalogus(lijsten)
+  return zoekTips(laatsteAankopen(bonnen, c), c, ketens, new Set(afgewezen), VANDAAG)
+}
+const opties = (t: Tip[]) => t.flatMap((x) => x.opties.map((o) => `${o.aanbod.keten}: ${o.aanbod.merk} ${o.aanbod.naam}`.replace('  ', ' ')))
 
 describe('leesInhoud', () => {
   it.each([
@@ -53,54 +66,52 @@ describe('kortingen', () => {
 })
 
 describe('zoekTips', () => {
-  const colruyt = bon('Colruyt', '2026-09-17',
-    regel('MONSTER Zero Sugar Ultra blik 50cl', 12, 1.29),
-    regel('CHOCOMEL chocolademelk PET 30cl', 2, 1.29),
-    regel('DUYVIS CRAC-A-NUT paprika 200g', 2, 1.79),
-    regel('Korting bon B1441 25%', 1, -0.9),
-    regel('CRUMBEL mini wafel chocolade 250g', 1, 3.73),
-    regel('ISOSTAR High Prot. Chocol.Crispy Bar 55g', 3, 2.73),
-    regel('BONI volle melk 1L', 1, 0.89),
-  )
+  const cola = bon('Colruyt', '2026-09-17', regel('COCA-COLA Regular Original Taste 1,5L', 4, 1.99))
 
-  it('stelt goedkopere vervangers voor, grootste voordeel eerst', () => {
-    const { tips, voorstellen } = tipsVoor([colruyt])
-    expect(tips).toEqual([])
-    expect(namen(voorstellen)).toEqual([
-      ['ISOSTAR High Prot. Chocol.Crispy Bar 55g', 'Proteïnerepen, 7 st.'],
-      ['MONSTER Zero Sugar Ultra blik 50cl', 'Energiedrank zero'],
-      ['CHOCOMEL chocolademelk PET 30cl', 'Chocolademelk'],
-      ['CRUMBEL mini wafel chocolade 250g', 'Chocoladewafeltje, 10 st.'],
-    ])
-    expect(voorstellen[1].minder).toBe(3.72)
+  it('vindt cola van een ander merk, in dezelfde en in een andere winkel', () => {
+    const tips = tipsVoor([cola])
+    expect(opties(tips)).toEqual(['Colruyt: EVERYDAY cola regular 1,5L', 'Aldi: RIVER Cola', 'Aldi: COCA-COLA Coca-Cola regular'])
   })
-
-  it('onthoudt een goedgekeurde en een afgewezen vervanger', () => {
-    const [isostar, monster] = tipsVoor([colruyt]).voorstellen
-    const { tips, voorstellen } = tipsVoor([colruyt], {
-      [isostar.aankoop.sleutel]: { ja: isostar.aanbod.id, nee: [] },
-      [monster.aankoop.sleutel]: { nee: [monster.aanbod.id] },
-    })
-    expect(namen(tips)).toEqual([['ISOSTAR High Prot. Chocol.Crispy Bar 55g', 'Proteïnerepen, 7 st.']])
-    expect(namen(voorstellen).some(([a]) => a.startsWith('MONSTER'))).toBe(false)
+  it('rekent met de prijs van nu, niet met die op de oude bon', () => {
+    const [{ aankoop, opties: o }] = tipsVoor([cola])
+    expect(aankoop.per.prijs).toBe(1.52)
+    expect(o[0].minder).toBeCloseTo(4 * (2.27 / 1.52) * (1.52 - 0.374), 1)
   })
-
-  it('vergelijkt hetzelfde artikel tussen eigen bonnen zonder te vragen', () => {
-    const { tips } = tipsVoor([bon('Colruyt', '2026-12-01', regel('Volkorenbrood', 2, 2.45)), bon('Delhaize', '2026-12-05', regel('VOLKORENBROOD', 1, 1.95))])
-    expect(namen(tips)).toEqual([['Volkorenbrood', 'VOLKORENBROOD']])
-    expect(tips[0].minder).toBe(1)
+  it('weet van andere Monsters dat het energiedrank is', () => {
+    expect(opties(tipsVoor([bon('Colruyt', '2026-12-01', regel('MONSTER Zero Sugar Ultra blik 50cl', 12, 1.29))]))).toEqual(['Aldi: GOLDEN POWER Energiedrank zero'])
   })
-
-  it('stelt geen andere melksoort voor en niets zonder gekende inhoud', () => {
-    const { tips, voorstellen } = tipsVoor([bon('Colruyt', '2026-12-01', regel('BONI volle melk 1L', 1, 0.9), regel('Appels', 1, 5))])
-    expect([...tips, ...voorstellen]).toEqual([])
+  it('laat weg wat afgewezen is en stelt dan het volgende voor', () => {
+    const [{ aankoop, opties: o }] = tipsVoor([cola])
+    expect(opties(tipsVoor([cola], [optieSleutel(aankoop, o[0].aanbod)]))).toEqual(['Aldi: RIVER Cola', 'Aldi: COCA-COLA Coca-Cola regular'])
   })
+  it('stelt alleen winkels voor die gekozen zijn', () => {
+    expect(opties(tipsVoor([cola], [], ['Colruyt']))).toEqual(['Colruyt: EVERYDAY cola regular 1,5L'])
+  })
+  it('stelt geen andere melksoort voor, en geen boterbonen voor boter', () => {
+    expect(tipsVoor([bon('Colruyt', '2026-12-01', regel('BONI volle melk 1L', 1, 0.99), regel('IMPERIAL boter ongezouten 250g', 1, 3.99))])).toEqual([])
+  })
+  it('gebruikt recente eigen bonnen van winkels zonder prijslijst', () => {
+    const brood = (keten: string, datum: string, prijs: number) => bon(keten, datum, regel('Volkorenbrood', 2, prijs))
+    const tips = tipsVoor([brood('Lidl', '2026-12-01', 2.45), brood('Delhaize', '2026-12-05', 1.95)])
+    expect(opties(tips)).toEqual(['Delhaize: Volkorenbrood'])
+    expect(tips[0].opties[0].minder).toBe(1)
+    expect(tipsVoor([brood('Lidl', '2026-12-01', 2.45), brood('Delhaize', '2026-09-05', 1.95)])).toEqual([])
+  })
+})
 
-  it('kijkt naar de laatste aankoop', () => {
-    const duur = bon('Colruyt', '2026-11-01', regel('BONI halfvolle melk 1L', 6, 1.25))
-    const nu = bon('Colruyt', '2026-12-01', regel('BONI halfvolle melk 1L', 6, 0.9))
-    expect(tipsVoor([duur]).voorstellen).toHaveLength(1)
-    expect(tipsVoor([nu, duur]).voorstellen).toHaveLength(0)
+describe('prijslijsten', () => {
+  it('komen heel terug na inpakken', () => {
+    expect(pakUit(JSON.parse(pakIn(ALDI)) as Bestand).producten).toEqual(expect.arrayContaining(ALDI.producten))
+  })
+  it('leest Colruyt en slaat producten zonder prijs over', () => {
+    const basis = { LongName: 'BONI vanille wafel 5x70g', brand: 'BONI', commercialArticleNumber: '37956', topCategoryName: 'Koeken' }
+    expect(leesColruyt([
+      { ...basis, isPriceAvailable: true, price: { basicPrice: 2.92, measurementUnit: 'K', measurementUnitPrice: 8.35 } },
+      { ...basis, isPriceAvailable: false, price: { basicPrice: 0, measurementUnit: '', measurementUnitPrice: 0 } },
+    ])).toEqual([{ id: '37956', merk: 'BONI', naam: 'vanille wafel 5x70g', inhoud: '', groep: 'Koeken', prijs: 2.92, per: { prijs: 8.35, maat: 'kg' } }])
+  })
+  it('kiest het nieuwste bestand', () => {
+    expect(nieuwsteBestand('<Key>p/605/2026-12-21-08.json</Key><Key>p/605/2026-12-22-08.json</Key>')).toBe('p/605/2026-12-22-08.json')
   })
 })
 
@@ -111,7 +122,7 @@ describe('aldi.be lezen', () => {
     `<span data-testid="tag-base-price">per l<!-- --> =<!-- --> <!-- -->1.46</span><a href="https://www.aldi.be/product/melk-1.html">x</a></div>`
   it('leest naam, prijs en prijs per liter', () => {
     expect(leesTegels(tegel('Melk &amp; room', '4.39') + tegel('Zonder prijs', ''), 'zuivel/melk')).toEqual([
-      { pad: '/product/melk-1.html', naam: 'Melk & room', merk: 'MILSANI', groep: 'zuivel/melk', prijs: 4.39, inhoud: '6 x 50 cl', perEenheid: { prijs: 1.46, eenheid: 'l' } },
+      { id: '/product/melk-1.html', naam: 'Melk & room', merk: 'MILSANI', groep: 'zuivel/melk', prijs: 4.39, inhoud: '6 x 50 cl', per: { prijs: 1.46, maat: 'l' } },
     ])
   })
   it('vindt categorieën en slaat herhalingen over', () => {
