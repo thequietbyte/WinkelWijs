@@ -15,19 +15,26 @@ export interface Promo extends Omit<Product, 'per'> {
   /** JJJJ-MM-DD */
   begin: string | null
   einde: string | null
+  /** vanaf zoveel stuks geldt `prijs`; weg als dat al vanaf één stuk is of we het niet weten */
+  aantal?: number
+  /** gemiddelde prijs van de laatste 30 dagen, als de prijs daar nu duidelijk onder zit */
+  gemiddeld?: number
   /** klantenapp die je nodig hebt om de korting te krijgen */
   app?: string
 }
 
 /** Zoals bewaard in public/data/promos.json. */
 export interface PromoBestand {
-  winkels: Record<string, { bijgewerkt: string; promos: Promo[] }>
+  winkels: Record<string, { bijgewerkt: string; promos: Promo[]; /** de folders waar ze uit komen */ bron?: string }>
 }
 
 /** Winkels waarvan we de promoties kunnen lezen. */
-export const MET_PROMOS = ['Aldi', 'Colruyt', 'Lidl']
+export const MET_PROMOS = ['Aldi', 'Colruyt', 'Jumbo', 'Lidl']
 
-/** De andere winkels laten hun promoties niet door een script lezen. We verwijzen naar hun eigen pagina. */
+/** Label van een artikel dat veel minder kost dan zijn gemiddelde, zonder dat we een korting kennen. */
+export const EXTRA_LAAG = 'extra laag geprijsd'
+
+/** Deze winkels laten hun promoties niet of maar voor een deel lezen. We verwijzen naar hun eigen pagina. */
 export const PROMO_PAGINA: Record<string, string> = {
   'Albert Heijn': 'https://www.ah.be/bonus',
   Carrefour: 'https://www.carrefour.be/nl/al-onze-promoties',
@@ -65,6 +72,9 @@ export function geldigePromos(bestand: PromoBestand, vandaag: string): Promo[] {
 
 /* ---------- Wat je vaak koopt ---------- */
 
+/** Een promotie vanaf meer stuks tonen we enkel bij het artikel zelf: voor iets anders is dat geen goede ruil. */
+const MAX_AANTAL = 4
+
 /** Op zoveel verschillende bonnen moet een artikel staan om het vaak te noemen. */
 export const VAAK = 2
 
@@ -98,7 +108,7 @@ export function zoekPromos(vaak: Aankoop[], promos: Promo[], ketens: string[], a
     lijst.producten.push({ ...p, per: p.per ?? { prijs: p.prijs, maat: 'verpakking' } })
   }
   const promoVan = (a: { keten: string; id: string }) => opSleutel.get(`${a.keten}:${a.id}`)
-  const tips = zoekTips(vaak, maakCatalogus([...perKeten.values()]), ketens, afgewezen, vandaag, { zonderKorting: (a) => !promoVan(a)?.label })
+  const tips = zoekTips(vaak, maakCatalogus([...perKeten.values()]), ketens, afgewezen, vandaag, { enkelZelf: (a) => !promoVan(a)?.label || (promoVan(a)?.aantal ?? 1) > MAX_AANTAL })
   const begint = (t: PromoTip) => t.promos.map((x) => x.promo.begin ?? '').sort()[0]
   const isZelfde = (t: PromoTip) => Number(t.promos.some((x) => x.soort === 'zelfde' || x.soort === 'verpakking'))
   return tips

@@ -21,8 +21,11 @@ const MAX_VRAGEN = 3
 /** De prijs die geldt vanaf een aantal, of null als de gewone prijs geldt. */
 const vanafAantal = (a: Aanbod) => (a.vanaf && a.vanaf.prijs === a.prijs ? a.vanaf.aantal : null)
 const SOORT: Record<Optie['soort'], string> = {
-  zelfde: 'Zelfde artikel', verpakking: 'Zelfde artikel, andere verpakking', meer: 'Zelfde artikel, meer tegelijk', merk: 'Ander merk', type: 'Ander type',
+  zelfde: 'Zelfde artikel', verpakking: 'Zelfde artikel, andere verpakking', variant: 'Zelfde merk, soort kan verschillen', meer: 'Zelfde artikel, meer tegelijk', merk: 'Ander merk', type: 'Ander type',
 }
+
+/** De site van Jumbo toont alleen Nederlandse prijzen, dus die link dient om het artikel te herkennen. */
+const HINT_LINK: Record<string, string> = { 'Albert Heijn': 'Prijs bekijken op ah.be', Jumbo: 'Artikel bekijken op jumbo.com' }
 
 /** Eén artikel dat je koopt, met daaronder hetzelfde artikel elders en een vervanger. */
 function TipKaart({ tip: { aankoop, opties }, maandelijks, weg }: { tip: Tip; maandelijks: number | null; weg: (aanbod: Aanbod) => void }) {
@@ -49,7 +52,7 @@ function TipKaart({ tip: { aankoop, opties }, maandelijks, weg }: { tip: Tip; ma
                 <span className="optieprijs">
                   <small>Misschien goedkoper bij {aanbod.keten}. We kennen alleen de Nederlandse prijs.</small>
                   <a className="controleer" href={productAdres(aanbod.keten, aanbod) ?? undefined} target="_blank" rel="noreferrer">
-                    Prijs bekijken op ah.be
+                    {HINT_LINK[aanbod.keten]}
                   </a>
                 </span>
               ) : (

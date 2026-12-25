@@ -39,9 +39,9 @@ export interface Optie {
   aanbod: Aanbod
   /**
    * hetzelfde artikel in een andere winkel (soms in een andere verpakking), hetzelfde in je eigen winkel maar meer tegelijk,
-   * of een vervanger: een ander merk of type
+   * of een vervanger: een ander merk of type. 'variant': zelfde merk en verpakking, maar één winkel noemt de soort niet
    */
-  soort: 'zelfde' | 'verpakking' | 'meer' | 'merk' | 'type'
+  soort: 'zelfde' | 'verpakking' | 'variant' | 'meer' | 'merk' | 'type'
   /** null als we het niet zeker weten (Nederlandse prijs) */
   minder: number | null
 }
@@ -59,7 +59,7 @@ const NAAR_BASIS: Record<string, [number, Maat]> = {
   l: [1, 'l'], dl: [0.1, 'l'], cl: [0.01, 'l'], ml: [0.001, 'l'],
 }
 const RE_INHOUD = /(?:(\d+)\s*x\s*)?(\d+(?:[.,]\d+)?)\s*(kg|gr?|l|dl|cl|ml)(?![a-z])/i
-const RE_STUKS = /(?:^|\s)x?(\d+)\s*(?:st\.?|stuks|rollen|tabs)(?![a-z])/i
+const RE_STUKS = /(?:^|\s)x?(\d+)\s*(?:st\.?|stuks|rollen|tabs|wasbeurten|dosissen|d)(?![a-z])/i
 
 /** Haalt "5x70g", "1,5L" of "12 st." uit een artikelnaam. */
 export function leesInhoud(naam: string): Inhoud | null {
@@ -69,6 +69,10 @@ export function leesInhoud(naam: string): Inhoud | null {
     const hoeveel = Number(m[1] ?? 1) * Number(m[2].replace(',', '.')) * factor
     return hoeveel > 0 ? { hoeveel, maat } : null
   }
+  return leesStuks(naam)
+}
+
+function leesStuks(naam: string): Inhoud | null {
   const stuks = Number(RE_STUKS.exec(naam)?.[1] ?? 0)
   return stuks > 0 ? { hoeveel: stuks, maat: 'stuk' } : null
 }
@@ -81,6 +85,8 @@ const ZELFDE_WOORD: Record<string, string> = {
   energy: 'energie', drink: 'drank', halfv: 'halfvolle', magere: 'mager', nuts: 'noot',
   wc: 'toilet', eieren: 'ei', vaatwastabs: 'vaatwastabletten', light: 'suikervrij', zero: 'suikervrij',
   ongez: 'ongezouten', gez: 'gezouten', zout: 'gezouten', gezout: 'gezouten', aardapp: 'aardappel', yog: 'yoghurt', yoghourt: 'yoghurt',
+  tp: 'tandpasta', deo: 'deodorant', deospray: 'deodorant', koffiepads: 'pads', caps: 'capsules', cups: 'capsules', koffiecapsules: 'capsules', koffiecups: 'capsules',
+  sn: 'sneetjes', sneden: 'sneetjes', plakjes: 'sneetjes', mayo: 'mayonaise', chocomelk: 'chocolademelk', frikandel: 'frikandellen', chilli: 'chili', orange: 'sinaasappel', lime: 'limoen',
 }
 const STOPWOORDEN = new Set(
   'met van de het een en of in voor op per bij aan zonder st stuk stuks pack pak pet blik fles brik doos zak pot sugar the original orig regular taste all one bak pe glas coca'.split(' '),
@@ -96,19 +102,30 @@ function stam(w: string): string {
 
 export function woorden(naam: string): string[] {
   const zonderMaat = plat(naam)
+    // "Natuur zonder suikers" is geen suiker.
+    .replace(/\bzonder (?:toegevoegde? )?(suiker|alcohol|lactose|gluten)s?\b/g, ' $1vrij ')
+    .replace(/\bzonder [a-z]+/g, ' ')
     .replace(/\b0[.,]0\s*%?/g, ' alcoholvrij ')
     .replace(new RegExp(RE_INHOUD, 'gi'), ' ')
     .replace(/&/g, ' ')
   return [
     ...new Set(
       zonderMaat
-        .split(/[^a-z]+/)
-        .filter((w) => w.length > 1 && !STOPWOORDEN.has(w))
-        .map(stam)
+        .split(/[^a-z.]+|(?<=\.)/)
+        .map((w) => {
+          const heel = w.replace(/\./g, '')
+          if (heel.length < 2 || STOPWOORDEN.has(heel)) return ''
+          // "Allesr." is een afkorting: de punt blijft staan, zodat `dekking` dat weet.
+          return w.endsWith('.') && heel.length >= 4 && !ZELFDE_WOORD[heel] ? `${heel}.` : stam(heel)
+        })
         .filter((w) => w.length > 1),
     ),
   ]
 }
+
+/** Een afkorting past waarschijnlijk, maar niet zeker: "mozzar." kan veel zijn. */
+const AFKORTING = 0.75
+const isAfkorting = (w: string) => w.charCodeAt(w.length - 1) === 46
 
 /**
  * Welk deel van `woord` de andere woorden dekken. "chocoladewafel" is helemaal gedekt door
@@ -116,20 +133,27 @@ export function woorden(naam: string): string[] {
  */
 function dekking(woord: string, andere: string[]): number {
   if (andere.includes(woord)) return 1
-  const letters = new Array<boolean>(woord.length).fill(false)
+  // Dit loopt honderdduizenden keren, vandaar de lus in plaats van `some`.
+  const kort = isAfkorting(woord)
+  for (const a of andere) {
+    if (kort ? a.startsWith(woord.slice(0, -1)) : isAfkorting(a) && woord.startsWith(a.slice(0, -1))) return AFKORTING
+  }
+  if (kort) return 0
+  let letters: boolean[] | null = null
+  const dek = (van: number, tot: number) => (letters ??= new Array<boolean>(woord.length).fill(false)).fill(true, van, tot)
   for (const a of andere) {
     if (a.length < 3) continue
     // Achteraan staat wat het is, vooraan maar een kenmerk: paprikachips zijn chips, boterwafels geen boter.
     if (woord.length >= 3 && a.endsWith(woord)) return 1
-    if (woord.length >= 4 && a.startsWith(woord)) letters.fill(true, 0, Math.ceil(woord.length / 2))
-    if (a.length >= 4 && woord.startsWith(a)) letters.fill(true, 0, a.length)
-    if (woord.endsWith(a)) letters.fill(true, woord.length - a.length)
+    if (woord.length >= 4 && a.startsWith(woord)) dek(0, Math.ceil(woord.length / 2))
+    if (a.length >= 4 && woord.startsWith(a)) dek(0, a.length)
+    if (woord.endsWith(a)) dek(woord.length - a.length, woord.length)
   }
-  return letters.filter(Boolean).length / woord.length
+  return letters ? (letters as boolean[]).filter(Boolean).length / woord.length : 0
 }
 
 /** Woorden die het product echt anders maken: staan ze maar aan één kant, dan is het geen goede vervanger. */
-const SOORTEN = ['suikervrij', 'halfvolle', 'volle', 'mager', 'lactosevrij', 'vegan', 'glutenvrij', 'alcoholvrij'].map(stam)
+const SOORTEN = ['suikervrij', 'halfvolle', 'volle', 'mager', 'lactosevrij', 'vegan', 'glutenvrij', 'alcoholvrij', 'proteine'].map(stam)
 const GEZOUTEN = stam('gezouten')
 const ONGEZOUTEN = stam('ongezouten')
 /** Zulke woorden alleen maken twee producten nog niet gelijk: ongezouten boter is geen ongezouten noot. */
@@ -138,11 +162,11 @@ const ZEGT_WEINIG = new Set([...SOORTEN, GEZOUTEN, ONGEZOUTEN, 'mini', 'high', '
 /** Smaken: een vanillewafel is geen chocoladewafel. Staat een smaak maar aan één kant, dan is het een ander product. */
 const SMAKEN: [string, RegExp][] = [
   // Hazelnootpasta is altijd met chocolade, ook als dat er niet bij staat.
-  ['chocolade', /choc|cacao|hazelnootpasta/], ['vanille', /vanil/], ['aardbei', /aardbei|strawberry/], ['framboos', /frambo|fram\.|raspberry/],
+  ['chocolade', /choc|cacao|hazelnootpasta/], ['vanille', /vanil/], ['aardbei', /aardb|strawberry/], ['bosbes', /bosb|blueberry/], ['framboos', /frambo|fram\.|raspberry/],
   ['banaan', /bana?an/], ['citroen', /citro|lemon/], ['limoen', /limoen|\blime\b/], ['sinaas', /sinaas|orange/], ['appel', /(?<!aard)appel(?!sien)|\bapple/],
   ['kers', /\bkers|cherry/], ['perzik', /perzik|peach/], ['mango', /mango/], ['ananas', /ananas|pineapple/], ['karamel', /[ck]aramel/], ['hazelnoot', /hazeln|noisette/],
   ['kokos', /[ck]o[ck]os|coconut/], ['munt', /\bmunt|\bmint/], ['honing', /honing|honey/], ['kaneel', /kaneel/], ['speculoos', /specul/],
-  ['gember', /gember|ginger/], ['paprika', /paprika/], ['knoflook', /knoflook|\blook\b/], ['bosvruchten', /bosvr|rode vr/], ['pompelmoes', /pompelmoes|grapefruit/],
+  ['gember', /gember|ginger/], ['paprika', /paprika/], ['knoflook', /knoflook|\blook\b/], ['bosvruchten', /bosvr|rode vr/], ['abrikoos', /abrikoo?s|apricot/], ['passievrucht', /passievr|passion/], ['pistache', /pista/], ['pompelmoes', /pompelmoes|grapefruit/],
 ]
 const smaken = (naam: string) => {
   const n = plat(naam)
@@ -160,7 +184,7 @@ const KLASSEN: [string, RegExp][] = [
   ['lichaam', /lichaam|parfum|gezondheid/],
   ['baby', /^baby/],
   ['vers', /groenten.*fruit/],
-  ['drank', /drank|dranken|water-frisdrank|wijn/],
+  ['drank', /drank|dranken|water-frisdrank|koffie-en-thee|wijn/],
 ]
 const klasse = (groep: string) => (groep ? (KLASSEN.find(([, re]) => re.test(plat(groep)))?.[0] ?? 'eten') : null)
 
@@ -212,6 +236,24 @@ function gelijkenis(eigen: string[], ander: string[], groep: string[], gewicht: 
   return Math.min(a, b) >= MIN_DEEL ? (2 * a * b) / (a + b) : 0
 }
 
+/**
+ * Bij hetzelfde merk en dezelfde verpakking schrijft elke winkel de naam anders: "Allesreiniger" is ook "Allesr. fête
+ * fleurs lentebloem". Dan volstaat het dat alle woorden van de ene naam in de andere staan.
+ */
+function zitErin(eigen: string[], ander: string[]): boolean {
+  if (SOORTEN.some((s) => eigen.includes(s) !== ander.includes(s))) return false
+  const alles = (van: string[], naar: string[]) => van.length > 0 && van.every((w) => dekking(w, naar) >= AFKORTING || (w.length >= 4 && naar.some((n) => n.startsWith(w))))
+  return alles(eigen, ander) || alles(ander, eigen)
+}
+
+/** Hetzelfde product met de prijs per `maat`: wasmiddel telt de ene winkel per liter, de andere per wasbeurt. */
+function inMaat(p: Aanbod, maat: Maat): Aanbod {
+  if (p.per.maat === maat || p.bonDatum) return p
+  const tekst = `${p.naam} ${p.inhoud}`
+  const inhoud = maat === 'stuk' ? leesStuks(tekst) : leesInhoud(tekst)
+  return inhoud?.maat === maat ? { ...p, per: { prijs: p.prijs / inhoud.hoeveel, maat } } : p
+}
+
 /** Drank met en zonder alcohol vervangt elkaar niet. Het percentage staat in de naam: "Limoncello 28%", "Limoncello 0%". */
 function verschilInAlcohol(a: string, b: string): boolean {
   const procent = (naam: string) => {
@@ -249,7 +291,7 @@ export function maakCatalogus(lijsten: Prijslijst[]): Catalogus {
         aanbod: { ...p, keten, bonDatum: null },
         merk,
         // Bij "Coca-Cola" is het merk ook de naam van het product.
-        woorden: zegtIets(zonderMerk) ? zonderMerk : [...new Set([...merk, ...eigen])],
+        woorden: zegtIets(zonderMerk) ? zonderMerk : zegtIets(eigen) ? eigen : [...new Set([...merk, ...eigen])],
         groep: woorden(p.groep.split('/').join(' ')),
         klasse: klasse(p.groep),
         afdelingen: afdelingen(p.groep),
@@ -362,6 +404,8 @@ const DREMPEL = 0.65
 const DREMPEL_ZELFDE = 0.78
 /** De Nederlandse lijst heeft geen categorieën om vergissingen tegen te houden. */
 const DREMPEL_HINT = 0.78
+/** Huismerken van de winkels waarvan we alleen Nederlandse prijzen hebben. */
+const HUISMERKEN = new Set(['AH', 'Jumbo'])
 /** Belgische en Nederlandse prijzen verschillen in beide richtingen: enkel een veel lagere prijs is een hint waard. */
 const HINT_FACTOR = 0.75
 /** Kleiner verschil is geen tip waard */
@@ -399,8 +443,8 @@ function meerTegelijk({ product, hoeveel, keten, per }: Aankoop): Optie | null {
 
 /** Hoe we zoeken als de catalogus uit promoties bestaat in plaats van volledige prijslijsten. */
 export interface PromoZoeker {
-  /** Van deze promoties kennen we de korting niet: enkel goed om te melden bij het artikel zelf. */
-  zonderKorting: (a: Aanbod) => boolean
+  /** Deze promoties melden we alleen bij het artikel zelf, bv. omdat we de korting niet kennen. */
+  enkelZelf: (a: Aanbod) => boolean
 }
 
 /**
@@ -463,11 +507,15 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
     /** Hoe ver de verpakking van die van jou afligt: anderhalve liter vergelijk je liefst met anderhalve liter. */
     const maatVerschil = (a: Aanbod) => Math.abs(Math.log(a.prijs / a.per.prijs / eigenMaat))
     const zelfde = new Map<string, Gevonden[]>()
+    /** zelfde merk en verpakking, maar één van beide namen zegt niet welke soort het is */
+    const variant = new Map<string, Gevonden[]>()
     const ander = new Map<string, Gevonden[]>()
     /** hetzelfde artikel, in promotie in de winkel waar je het koopt */
     const hier: Gevonden[] = []
     for (const van of mogelijk) {
-      const a = promo ? van.aanbod : bijHoeveelheid(van.aanbod, aankoop.per.maat === van.aanbod.per.maat ? aankoop.hoeveel : 0)
+      const zelfdeMerk = merk.length > 0 && van.merk.join() === merk.join()
+      const inEigenMaat = zelfdeMerk ? inMaat(van.aanbod, aankoop.per.maat) : van.aanbod
+      const a = promo ? inEigenMaat : bijHoeveelheid(inEigenMaat, aankoop.per.maat === inEigenMaat.per.maat ? aankoop.hoeveel : 0)
       const k = a === van.aanbod ? van : { ...van, aanbod: a }
       const hint = isHint(a)
       if (promo && a.keten === aankoop.keten && ketens.includes(a.keten) && !afgewezen.has(optieSleutel(aankoop, a))) {
@@ -479,30 +527,33 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
           continue
         }
       }
-      if (promo?.zonderKorting(a)) continue
+      if (promo?.enkelZelf(a)) continue
       if (!ketens.includes(a.keten) || a.per.maat !== aankoop.per.maat || a.per.prijs >= aankoop.per.prijs * (1 - MIN_VERSCHIL)) continue
       if (a.id === aankoop.product?.id || a.id === `bon:${aankoop.sleutel}` || ((a.bonDatum || hint) && a.keten === aankoop.keten)) continue
       if (eigenKlasse && k.klasse && eigenKlasse !== k.klasse) continue
-      if (eigenAfdelingen.length > 0 && k.afdelingen.length > 0 && !eigenAfdelingen.some((x) => k.afdelingen.includes(x))) continue
+      if (!zelfdeMerk && eigenAfdelingen.length > 0 && k.afdelingen.length > 0 && !eigenAfdelingen.some((x) => k.afdelingen.includes(x))) continue
       if (k.klasse === 'drank' && verschilInAlcohol(aankoop.naam, a.naam)) continue
       if (k.smaken !== eigenSmaken && !SMAAKLOOS.has(k.klasse)) continue
       // Binnen één prijslijst zijn de categorieën goed te vergelijken.
       if (aankoop.product?.groep && a.keten === aankoop.keten && a.groep && a.groep !== aankoop.product.groep) continue
       if (afgewezen.has(optieSleutel(aankoop, a))) continue
-      const zelfdeMerk = merk.length > 0 && k.merk.join() === merk.join()
       const lijkt = (w: string[], v: string[]) => gelijkenis(w, v, k.groep, gewicht)
+      const [zonder, kZonder] = [gezocht, k.woorden].map((lijst) => lijst.filter((w) => !merk.includes(w)))
       const score =
         a.bonDatum && artikelSleutel(a.naam) === zelfdeNaam
           ? 2
-          : Math.max(lijkt(gezocht, k.woorden), zelfdeMerk ? lijkt(gezocht.filter((w) => !merk.includes(w)), k.woorden.filter((w) => !merk.includes(w))) : 0)
+          : !zelfdeMerk
+            ? lijkt(gezocht, k.woorden)
+            : Math.max(lijkt(gezocht, k.woorden), lijkt(zonder, kZonder))
       if (a.per.maat === 'verpakking' && score < 2) continue
       const isZelfde = a.keten !== aankoop.keten && (score === 2 || (zelfdeMerk && score >= DREMPEL_ZELFDE))
       // Een veel grotere verpakking is altijd goedkoper per liter of kilo, dat zegt niets over de winkel.
       if (hint && maatVerschil(a) > Math.LN2) continue
       // Zonder categorieën is een huismerk de enige vervanger die we vertrouwen.
-      if (hint && !isZelfde && a.merk !== 'AH') continue
-      if (!isZelfde && score < (hint ? DREMPEL_HINT : DREMPEL)) continue
-      const vak = isZelfde ? zelfde : ander
+      const isVariant = zelfdeMerk && !isZelfde && a.keten !== aankoop.keten && maatVerschil(a) < 0.05 && zitErin(zonder, kZonder)
+      if (hint && !isZelfde && !isVariant && !HUISMERKEN.has(a.merk)) continue
+      if (!isZelfde && !isVariant && score < (hint ? DREMPEL_HINT : DREMPEL)) continue
+      const vak = isZelfde ? zelfde : isVariant ? variant : ander
       const lijst = vak.get(a.keten)
       if (lijst) lijst.push({ k, score })
       else vak.set(a.keten, [{ k, score }])
@@ -515,6 +566,7 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
     }
     const goedkoopst = (a: Aanbod, b: Aanbod) => a.per.prijs - b.per.prijs
     const elders = [...zelfde.values()].map((l) => optie(true, l, (a, b) => maatVerschil(a) - maatVerschil(b) || goedkoopst(a, b)))
+    for (const [keten, l] of variant) if (!zelfde.has(keten)) elders.push({ ...optie(true, l, goedkoopst), soort: 'variant' })
     const vervangers = [...ander.values()].map((l) => optie(false, l, goedkoopst))
     const isWinst = (o: Optie) => o.minder !== null && o.minder >= 0.05
     const opVoordeel = (a: Optie, b: Optie) => (b.minder ?? 0) - (a.minder ?? 0)
@@ -526,15 +578,17 @@ export function zoekTips(aankopen: Aankoop[], c: Catalogus, ketens: string[], af
     const vervanger = vervangers.filter(isWinst).sort(opVoordeel)[0]
     if (vervanger) opties.push(vervanger)
     // Een Nederlandse prijs telt alleen als hint: bij een groot verschil, en als we van die winkel niets beters weten.
+    const hintVervangers: Optie[] = []
     for (const keten of NEDERLANDS) {
       if (opties.some((o) => o.aanbod.keten === keten)) continue
       const vanKeten = (o: Optie) => o.minder === null && o.aanbod.keten === keten
       const veelLager = (o: Optie, dan: number) => o.aanbod.per.prijs <= dan * HINT_FACTOR
-      const hint =
-        elders.find((o) => vanKeten(o) && veelLager(o, aankoop.per.prijs)) ??
-        vervangers.find((o) => vanKeten(o) && veelLager(o, Math.min(aankoop.per.prijs, ...opties.map((x) => x.aanbod.per.prijs))))
+      const hint = elders.find((o) => vanKeten(o) && veelLager(o, aankoop.per.prijs))
       if (hint) opties.push(hint)
+      else hintVervangers.push(...vervangers.filter((o) => vanKeten(o) && veelLager(o, Math.min(aankoop.per.prijs, ...opties.filter((x) => x.minder !== null).map((x) => x.aanbod.per.prijs)))))
     }
+    // Van de vervangers met een Nederlandse prijs is één genoeg.
+    if (hintVervangers.length > 0) opties.push(hintVervangers.sort((a, b) => goedkoopst(a.aanbod, b.aanbod))[0])
     const isVervanger = (o: Optie) => Number(o.soort === 'merk' || o.soort === 'type')
     // Hetzelfde artikel staat altijd bovenaan, ook als het maar een hint is.
     if (opties.length > 0) tips.push({ aankoop, opties: opties.sort((a, b) => isVervanger(a) - isVervanger(b)) })

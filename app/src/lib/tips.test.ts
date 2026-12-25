@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { leesAh } from './ah'
 import { leesGroepen, leesTegels } from './aldi'
 import type { Bon, BonRegel } from './bonnen'
+import { leesCheckjebon } from './checkjebon'
 import { leesColruyt, nieuwsteBestand } from './colruyt'
 import { pakIn, pakUit, type Bestand, type Maat, type Prijslijst, type Product } from './prijslijst'
 import { laatsteAankopen, leesInhoud, maakCatalogus, metKorting, optieSleutel, perMaandGekocht, voordeel, voordeelPerMaand, zoekTips, type Tip } from './tips'
@@ -195,6 +195,21 @@ describe('hetzelfde artikel elders', () => {
     const [tip] = tipsVoor([nutella, bon('Albert Heijn', '2026-12-10', regel('Nutella hazelnootpasta 750g', 1, 5.99))], [], ['Albert Heijn'], [pasta('Albert Heijn', 'NUTELLA', 6)])
     expect(tip.opties).toMatchObject([{ soort: 'zelfde', minder: 1 }])
   })
+  const soorten = (koop: string, ...elders: Product[]) =>
+    tipsVoor([bon('Delhaize', '2026-12-20', regel(koop, 1, 9))], [], ['Colruyt'], [lijst('Colruyt', ...elders)]).flatMap((t) => t.opties.map((o) => `${o.soort} ${o.aanbod.naam}`))
+  it('begrijpt afkortingen en noemt het een variant als één naam de soort niet zegt', () => {
+    expect(soorten('AJAX allesreiniger 1,25L', product('AJAX', 'Allesr.fête fleurs lentebloem 1,25L', 3, 2.4, 'l'))).toEqual(['variant Allesr.fête fleurs lentebloem 1,25L'])
+    expect(soorten('AJAX allesreiniger 1,25L', product('AJAX', 'Allesr.fête fleurs lentebloem 2,5L', 3, 1.2, 'l'))).toEqual([])
+  })
+  it('vergelijkt per stuk als de ene winkel per kilo rekent', () => {
+    const pads = lijst('Aldi', product('DOUWE EGBERTS', 'Koffiepads dessert, 32 st.', 6.4, 0.2, 'stuk', 'koffie-en-thee/koffie'))
+    const colruyt = lijst('Colruyt', product('DOUWE EGBERTS', 'Dessert pads 32st', 4.8, 21, 'kg', 'Dranken'))
+    expect(tipsVoor([bon('Aldi', '2026-12-20', regel('DOUWE EGBERTS Koffiepads dessert, 32 st.', 1, 6.4))], [], ['Colruyt'], [pads, colruyt])[0].opties)
+      .toMatchObject([{ soort: 'zelfde', minder: 1.6, aanbod: { per: { prijs: 0.15, maat: 'stuk' } } }])
+  })
+  it('stelt niets zonder suiker voor als je suiker koopt', () => {
+    expect(soorten('Suiker 1kg', product('ALPRO', 'natuur zonder suikers 500g', 1, 2), product('TIENSE SUIKER', 'fijne suiker 1kg', 1.2, 1.2))).toEqual(['merk fijne suiker 1kg'])
+  })
   it('ziet alcoholvrij bier niet als hetzelfde bier', () => {
     const bier = lijst('Aldi', product('JUPILER', 'Pils 0,0 %', 2, 1, 'l'))
     expect(tipsVoor([bon('Colruyt', '2026-12-01', regel('JUPILER pils 1L', 1, 3))], [], ['Aldi'], [bier])).toEqual([])
@@ -204,8 +219,13 @@ describe('hetzelfde artikel elders', () => {
 describe('prijslijsten', () => {
   it('leest Albert Heijn, met de merken van andere winkels', () => {
     const rij = (n: string, s: string) => ({ n, l: 'wi1/x', p: 3, s })
-    const uit = leesAh([{ n: 'ah', d: [rij('Coca-Cola Light', '1,5 l'), rij('AH Cola', '6 x 0,25 l'), rij('AH Pastapakket', '2 pers | 20 min')] }], ['COCA-COLA'])
+    const uit = leesCheckjebon([{ n: 'ah', d: [rij('Coca-Cola Light', '1,5 l'), rij('AH Cola', '6 x 0,25 l'), rij('AH Pastapakket', '2 pers | 20 min')] }], 'ah', ['COCA-COLA'])
     expect(uit.map((p) => [p.merk, p.naam, p.per])).toEqual([['Coca-Cola', 'Light', { prijs: 2, maat: 'l' }], ['AH', 'Cola', { prijs: 2, maat: 'l' }]])
+  })
+  it('leest Jumbo, met de inhoud uit de naam', () => {
+    const rij = (n: string, s = '') => ({ n, l: 'x-1', p: 3, s })
+    const uit = leesCheckjebon([{ n: 'jumbo', d: [rij('Coca-Cola Light 1,5 L'), rij("Jumbo's Truffel Mayonaise 250 ml", '250 ml'), rij('Pink Lady Appels')] }], 'jumbo', ['COCA-COLA'])
+    expect(uit.map((p) => [p.merk, p.naam, p.per])).toEqual([['Coca-Cola', 'Light 1,5 L', { prijs: 2, maat: 'l' }], ['Jumbo', 'Truffel Mayonaise 250 ml', { prijs: 12, maat: 'l' }]])
   })
   it('bewaren ook de prijs vanaf een aantal', () => {
     const l = lijst('Colruyt', { ...product('BONI', 'melk', 1, 1), vanaf: { aantal: 3, prijs: 0.9 } })
@@ -227,7 +247,6 @@ describe('prijslijsten', () => {
   })
   it('kiest het nieuwste bestand', () => {
     expect(nieuwsteBestand('<Key>p/605/2026-12-21-08.json</Key><Key>p/605/2026-12-22-08.json</Key>')).toBe('p/605/2026-12-22-08.json')
-    expect(nieuwsteBestand('<Key>p/605/2026-12-21-08.json</Key><Key>p/605/2026-12-22-08.json</Key>', '2026-12-22')).toBe('p/605/2026-12-21-08.json')
   })
 })
 

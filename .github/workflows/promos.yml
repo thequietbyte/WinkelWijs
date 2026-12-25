@@ -1,6 +1,6 @@
 name: Promoties bijwerken
 
-# Haalt elke ochtend de promoties van Aldi, Lidl en Colruyt op en bewaart ze in app/public/data/promos.json.
+# Haalt elke ochtend de promoties van Aldi, Lidl, Colruyt en Jumbo op en bewaart ze in app/public/data/promos.json.
 # Cloudflare Pages deployt die commit daarna automatisch; de Android-app kijkt er elke dag naar.
 on:
   schedule:
@@ -14,6 +14,7 @@ on:
       - app/src/lib/aldi.ts
       - app/src/lib/lidl.ts
       - app/src/lib/colruyt.ts
+      - app/src/lib/jumbo.ts
       - .github/workflows/promos.yml
 
 permissions:
@@ -35,6 +36,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci --ignore-scripts # pdfjs-dist, voor de folder van Jumbo
       - id: promos
         run: npm run promos
         continue-on-error: true

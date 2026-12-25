@@ -15,7 +15,7 @@ npm run build   # productiebuild (PWA)
 Nieuwe plaatsen of provincies toevoegen: `app/src/data/regios.json`.
 Winkelgegevens komen van OpenStreetMap. De GitHub Action "Winkels bijwerken" haalt ze elke week (en na elke wijziging aan `regios.json`) op en bewaart ze in `app/public/data/winkels.json`; de app gebruikt dat bestand en vraagt alleen ontbrekende plaatsen live op.
 
-Het scherm Besparen zoekt eerst hetzelfde artikel goedkoper in je andere winkels en daarna een goedkoper ander merk of type, in prijslijsten van je winkels. De GitHub Action "Prijzen bijwerken" vernieuwt die in `app/public/data/prijzen-*.json`: elke week Aldi van aldi.be, elke dag Colruyt uit de openbare bestanden van [colruyt-products-scraper](https://github.com/BelgianNoise/colruyt-products-scraper). Van Albert Heijn zijn er alleen Nederlandse prijzen ([checkjebon](https://github.com/supermarkt/checkjebon)); die verschillen in beide richtingen van de Belgische, dus ze geven enkel een hint zonder bedrag. Van andere winkels kennen we alleen de prijzen op je eigen bonnen.
+Het scherm Besparen zoekt eerst hetzelfde artikel goedkoper in je andere winkels en daarna een goedkoper ander merk of type, in prijslijsten van je winkels. De GitHub Action "Prijzen bijwerken" vernieuwt die in `app/public/data/prijzen-*.json`: elke week Aldi van aldi.be, elke dag Colruyt uit de openbare bestanden van [colruyt-products-scraper](https://github.com/BelgianNoise/colruyt-products-scraper). Van Albert Heijn en Jumbo zijn er alleen Nederlandse prijzen ([checkjebon](https://github.com/supermarkt/checkjebon)); die verschillen in beide richtingen van de Belgische, dus ze geven enkel een hint zonder bedrag. Van andere winkels kennen we alleen de prijzen op je eigen bonnen.
 
 ## Hoe de app werkt
 
@@ -40,9 +40,10 @@ Het scherm Promo's toont promoties op artikelen die op minstens twee bonnen staa
 | --- | --- | --- |
 | Aldi | aldi.be/aanbiedingen.html | prijs, korting, periode |
 | Lidl | lidl.be, weekacties | prijs, korting, periode, Lidl Plus |
-| Colruyt | openbare bestanden van colruyt-products-scraper | dat het in promotie is en tot wanneer; de korting alleen als de prijs lager is dan voor de promotie |
+| Colruyt | openbare bestanden van colruyt-products-scraper | korting per hoeveelheid, looptijd en het gemiddelde van de laatste 30 dagen; ook wat minstens 15% onder dat gemiddelde zit zonder promotie |
+| Jumbo | weekfolder (pdf) op jumbo.com/nl-be | per actie het ene prijsvoorbeeld met prijs, korting en looptijd |
 
-Delhaize, Carrefour, Okay en Albert Heijn weren scripts; Spar en Jumbo hebben enkel een folder. Voor die winkels toont het scherm een link. In een andere winkel of van een ander merk tonen we een promo alleen als ze goedkoper is dan wat je nu betaalt.
+Delhaize, Carrefour, Okay en Albert Heijn weren scripts; Spar heeft enkel een folder zonder leesbare tekst. Voor die winkels toont het scherm een link. In een andere winkel of van een ander merk tonen we een promo alleen als ze goedkoper is dan wat je nu betaalt.
 
 In de Android-app kijkt `PromoControle.java` elke dag rond 9 uur op de achtergrond en geeft een melding bij nieuwe promo's. Het vergelijken gebeurt op het toestel zelf, met dezelfde code (`src/wacht-app.ts`).
 
