@@ -6,7 +6,9 @@ name: Prijzen bijwerken
 # Cloudflare Pages deployt die commit daarna automatisch.
 on:
   schedule:
-    - cron: '30 4 * * 1' # elke maandag 05:30 Belgische tijd (winter)
+    # Colruyt elke dag, als het dagbestand er staat (rond 08:30 UTC). De andere twee veranderen minder en lezen we alleen op maandag.
+    - cron: '30 9 * * 0,2-6' # 10:30 Belgische tijd in de winter
+    - cron: '30 9 * * 1'
   workflow_dispatch:
 
 permissions:
@@ -32,9 +34,11 @@ jobs:
         run: npm run prijzen colruyt
         continue-on-error: true
       - id: aldi
+        if: github.event.schedule != '30 9 * * 0,2-6'
         run: npm run prijzen aldi
         continue-on-error: true
       - id: ah # na de andere twee, want die leveren de merknamen
+        if: github.event.schedule != '30 9 * * 0,2-6'
         run: npm run prijzen ah
         continue-on-error: true
       - name: Commit als er iets veranderd is

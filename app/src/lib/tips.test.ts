@@ -4,7 +4,7 @@ import { leesGroepen, leesTegels } from './aldi'
 import type { Bon, BonRegel } from './bonnen'
 import { leesColruyt, nieuwsteBestand } from './colruyt'
 import { pakIn, pakUit, type Bestand, type Maat, type Prijslijst, type Product } from './prijslijst'
-import { laatsteAankopen, leesInhoud, maakCatalogus, metKorting, optieSleutel, voordeel, zoekTips, type Tip } from './tips'
+import { laatsteAankopen, leesInhoud, maakCatalogus, metKorting, optieSleutel, perMaandGekocht, voordeel, voordeelPerMaand, zoekTips, type Tip } from './tips'
 
 const regel = (naam: string, aantal: number, prijs: number, eenheid: BonRegel['eenheid'] = 'stuk'): BonRegel => ({ naam, aantal, prijs, eenheid })
 const bon = (keten: string, datum: string, ...regels: BonRegel[]): Bon => ({
@@ -109,6 +109,65 @@ describe('zoekTips', () => {
   })
 })
 
+describe('goedkoper vanaf een aantal', () => {
+  const wafel = (aantal: number, vanaf: number): [Bon, Prijslijst] => [
+    bon('Colruyt', '2026-12-01', regel('BONI vanille wafel 5x70g', aantal, 2.92)),
+    lijst('Colruyt', { ...product('BONI', 'vanille wafel 5x70g', 2.92, 8.34, 'kg', 'Koeken'), vanaf: { aantal: vanaf, prijs: 2.5 } }),
+  ]
+  const zoek = ([b, l]: [Bon, Prijslijst], afgewezen: string[] = []) => tipsVoor([b], afgewezen, ['Colruyt'], [l])
+  it('stelt voor om er meer te nemen', () => {
+    const [tip] = zoek(wafel(1, 3))
+    expect(tip.opties).toMatchObject([{ soort: 'meer', minder: 0.42, aanbod: { prijs: 2.5, vanaf: { aantal: 3 } } }])
+    expect(zoek(wafel(1, 3), [optieSleutel(tip.aankoop, tip.opties[0].aanbod)])).toEqual([])
+  })
+  it('zwijgt als je er al genoeg neemt of als het er veel te veel zijn', () => {
+    expect(zoek(wafel(3, 3))).toEqual([])
+    expect(zoek(wafel(1, 24))).toEqual([])
+    expect(zoek(wafel(12, 24))).toHaveLength(1)
+  })
+  it('rekent met de lagere prijs als je er genoeg neemt', () => {
+    const [b, l] = wafel(3, 3)
+    expect(laatsteAankopen([b], maakCatalogus([l]))[0].per.prijs).toBeCloseTo(8.34 * 2.5 / 2.92)
+  })
+})
+
+describe('vergissingen', () => {
+  const c = (naam: string, groep: string) => product('BONI', naam, 5, 10, 'kg', groep)
+  const goedkoop = (merk: string, naam: string, groep: string) => product(merk, naam, 1, 2, 'kg', groep)
+  it.each([
+    ['geitenkaas honing 150g', 'Zuivel', 'Honing', 'ontbijtgranen-beleg-en-toasts/broodbeleg'],
+    ['walnoot honing 150g', 'Zuivel', 'Honing', 'zuivel-eieren-en-boter/yoghurt'],
+    ['gehakt 500g', '', 'Spinazie met gehakt', ''],
+  ])('%s is geen %s', (naam, groep, ander, andereGroep) => {
+    expect(tipsVoor([bon('Colruyt', '2026-12-01', regel(`BONI ${naam}`, 1, 5))], [], ['Aldi'], [lijst('Colruyt', c(naam, groep)), lijst('Aldi', goedkoop('X', ander, andereGroep))])).toEqual([])
+  })
+  it('stelt geen alcoholvrije versie voor', () => {
+    const l = lijst('Colruyt', product('SOGNO', 'Limoncello 28% 70cl', 14, 20, 'l', 'Dranken'), product('SOGNO', 'Limoncello 0% 70cl', 7, 10, 'l', 'Dranken'))
+    expect(tipsVoor([bon('Colruyt', '2026-12-01', regel('SOGNO Limoncello 28% 70cl', 1, 14))], [], ['Colruyt'], [l])).toEqual([])
+  })
+})
+
+describe('per maand', () => {
+  const cola = (datum: string, aantal: number) => bon('Colruyt', datum, regel('COCA-COLA Regular Original Taste 1,5L', aantal, 2.27))
+  const maand = (...bonnen: Bon[]) => perMaandGekocht(bonnen, maakCatalogus([COLRUYT]), VANDAAG)
+  it('telt alleen wat op twee dagen gekocht is', () => {
+    expect(maand(cola('2026-12-20', 2)).size).toBe(0)
+    expect(maand(cola('2026-01-20', 2), cola('2026-12-20', 2)).size).toBe(0)
+  })
+  it('verdeelt over de tijd sinds de eerste bon, minstens een maand', () => {
+    expect([...maand(cola('2026-12-10', 2), cola('2026-12-20', 2)).values()][0]).toBeCloseTo(6, 1)
+    expect([...maand(cola('2026-10-23', 2), cola('2026-12-20', 2)).values()][0]).toBeCloseTo(3, 0)
+  })
+  it('rekent het voordeel om naar een maand', () => {
+    const [tip] = tipsVoor([cola('2026-12-20', 2)], [], ['Colruyt'])
+    expect(voordeelPerMaand(tip, tip.aankoop.hoeveel * 3)).toBeCloseTo(voordeel(tip) * 3)
+  })
+  it('telt twee regels op dezelfde bon samen', () => {
+    const b = bon('Delhaize', '2026-12-20', regel('Melk 1L', 1, 1), regel('Melk 1L', 2, 1))
+    expect(laatsteAankopen([b], maakCatalogus([]))).toMatchObject([{ hoeveel: 3, per: { prijs: 1 } }])
+  })
+})
+
 describe('hetzelfde artikel elders', () => {
   const nutella = bon('Colruyt', '2026-12-01', regel('NUTELLA hazelnootpasta 750g', 1, 6.99))
   const pasta = (keten: string, merk: string, per: number, kg = 0.75) => lijst(keten, product(merk, 'Hazelnootpasta', per * kg, per))
@@ -148,6 +207,14 @@ describe('prijslijsten', () => {
     const uit = leesAh([{ n: 'ah', d: [rij('Coca-Cola Light', '1,5 l'), rij('AH Cola', '6 x 0,25 l'), rij('AH Pastapakket', '2 pers | 20 min')] }], ['COCA-COLA'])
     expect(uit.map((p) => [p.merk, p.naam, p.per])).toEqual([['Coca-Cola', 'Light', { prijs: 2, maat: 'l' }], ['AH', 'Cola', { prijs: 2, maat: 'l' }]])
   })
+  it('bewaren ook de prijs vanaf een aantal', () => {
+    const l = lijst('Colruyt', { ...product('BONI', 'melk', 1, 1), vanaf: { aantal: 3, prijs: 0.9 } })
+    expect(pakUit(JSON.parse(pakIn(l)) as Bestand)).toEqual({ ...l, producten: [{ ...l.producten[0], vanaf: { aantal: 3, prijs: 0.9 } }] })
+  })
+  it('leest bij Colruyt de prijs vanaf een aantal, behalve per kg', () => {
+    const ruw = { LongName: 'Prei', commercialArticleNumber: '1', isPriceAvailable: true, price: { basicPrice: 2, measurementUnit: 'K', measurementUnitPrice: 2, quantityPrice: 1.8, quantityPriceQuantity: '3.0' } }
+    expect(leesColruyt([ruw, { ...ruw, IsWeightArticle: true }]).map((p) => p.vanaf)).toEqual([{ aantal: 3, prijs: 1.8 }, undefined])
+  })
   it('komen heel terug na inpakken', () => {
     expect(pakUit(JSON.parse(pakIn(ALDI)) as Bestand).producten).toEqual(expect.arrayContaining(ALDI.producten))
   })
@@ -160,6 +227,7 @@ describe('prijslijsten', () => {
   })
   it('kiest het nieuwste bestand', () => {
     expect(nieuwsteBestand('<Key>p/605/2026-12-21-08.json</Key><Key>p/605/2026-12-22-08.json</Key>')).toBe('p/605/2026-12-22-08.json')
+    expect(nieuwsteBestand('<Key>p/605/2026-12-21-08.json</Key><Key>p/605/2026-12-22-08.json</Key>', '2026-12-22')).toBe('p/605/2026-12-21-08.json')
   })
 })
 

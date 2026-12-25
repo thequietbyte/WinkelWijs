@@ -16,12 +16,15 @@ export async function haal(url: string): Promise<string> {
   }
 }
 
-/** Het laatste openbare dagbestand van github.com/BelgianNoise/colruyt-products-scraper (winkel 605). */
-export async function haalColruyt(): Promise<{ datum: string; producten: ColruytRuw[] }> {
+/**
+ * Het laatste openbare dagbestand van github.com/BelgianNoise/colruyt-products-scraper (winkel 605),
+ * of met `voor` (JJJJ-MM-DD) het laatste van voor die dag.
+ */
+export async function haalColruyt(voor?: string): Promise<{ datum: string; producten: ColruytRuw[] }> {
   const bak = 'https://s3.nasaj.be/colruyt-data'
-  const vanaf = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10)
-  const sleutel = nieuwsteBestand(await haal(`${bak}?list-type=2&prefix=products/605/&start-after=products/605/${vanaf}`))
-  if (!sleutel) throw new Error('Geen Colruyt-bestand van de laatste twee weken gevonden')
+  const vanaf = new Date((voor ? Date.parse(voor) : Date.now()) - 14 * 86_400_000).toISOString().slice(0, 10)
+  const sleutel = nieuwsteBestand(await haal(`${bak}?list-type=2&prefix=products/605/&start-after=products/605/${vanaf}`), voor)
+  if (!sleutel) throw new Error(`Geen Colruyt-bestand gevonden in de twee weken voor ${voor ?? 'vandaag'}`)
   console.log(sleutel)
   return {
     datum: /(\d{4}-\d{2}-\d{2})[^/]*$/.exec(sleutel)?.[1] ?? vanaf,

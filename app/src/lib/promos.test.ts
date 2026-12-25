@@ -67,6 +67,15 @@ it('leesColruytPromos houdt alleen lopende promoties', () => {
   ])
 })
 
+it('leesColruytPromos kent de korting als de prijs voor de promotie hoger was', () => {
+  const p = (nr: string) => ({
+    LongName: 'BONI melk', commercialArticleNumber: nr, isPriceAvailable: true, inPromo: true,
+    price: { basicPrice: 3, measurementUnit: 'L', measurementUnitPrice: 3 }, promotion: [{ publicationStartDate: '16-12-2026', publicationEndDate: '31-12-2026' }],
+  })
+  const vroeger = (id: string, begin: string) => (begin === '2026-12-16' ? { 1: 4, 2: 3.05 }[id] : undefined)
+  expect(leesColruytPromos([p('1'), p('2'), p('3')], VANDAAG, vroeger).map((x) => [x.van, x.label])).toEqual([[4, '-25%'], [null, ''], [null, '']])
+})
+
 /* ---------- Zoeken ---------- */
 
 const promo = (keten: string, merk: string, naam: string, per: number | null, extra: Partial<Promo> = {}): Promo => ({
@@ -88,6 +97,11 @@ describe('zoekPromos', () => {
   it('telt bonnen, niet regels', () => {
     expect(vaakVan(BONNEN).map((a) => a.naam)).toEqual([COLA[0]])
     expect(vaakVan([bon('08', 'Colruyt', COLA, COLA)])).toEqual([])
+  })
+  it('telt een artikel ook als een foto de naam anders las', () => {
+    const lijst = { keten: 'Colruyt', bijgewerkt: '', producten: [{ id: '1', merk: 'COCA-COLA', naam: 'Zero 1,5L', inhoud: '', groep: '', prijs: 2.25, per: { prijs: 1.5, maat: 'l' as const } }] }
+    const bonnen = [bon('01', 'Colruyt', COLA), bon('08', 'Colruyt', ['COCA-COLA Zeno 1,5L', 2.25])]
+    expect(vaakGekocht(bonnen, maakCatalogus([lijst])).map((a) => a.sleutel)).toEqual(['colruyt:cocacolazero15l'])
   })
   it('meldt hetzelfde artikel in de eigen winkel, ook zonder bekende korting', () => {
     expect(zoek([COLRUYT_COLA])).toEqual(['zelfde Colruyt COCA-COLA Zero 1,5L'])
