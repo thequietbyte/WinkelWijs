@@ -21,7 +21,7 @@ export function maakMelding({ vaak, ketens, afgewezen }: WachtInvoer, bestand: P
   return {
     titel: nieuw.length === 1 ? 'Promo op iets wat je vaak koopt' : `${nieuw.length} promo’s op wat je vaak koopt`,
     regels: nieuw.map(({ aankoop, promos: [{ promo, soort }] }) => {
-      const naam = soort === 'merk' || soort === 'type' ? `${promo.merk} ${promo.naam}`.trim() : aankoop.naam
+      const naam = soort === 'merk' || soort === 'type' || soort === 'variant' ? `${promo.merk} ${promo.naam}`.trim() : aankoop.naam
       return `${kort(naam)}: ${promo.label || 'promotie'} bij ${promo.keten}`
     }),
     gezien: nieuw.flatMap((n) => n.promos.map((x) => promoSleutel(x.promo))),

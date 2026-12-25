@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { leesAldiPromos } from './aldi'
 import type { Bon } from './bonnen'
 import { leesColruytPromos } from './colruyt'
+import { folderAdressen, leesJumboFolder, leesPeriode } from './jumbo'
 import { leesLidl } from './lidl'
 import { maakMelding } from './melding'
-import { geldigePromos, kortingLabel, promoAfwijzen, vaakGekocht, zoekPromos, type Promo } from './promos'
+import { EXTRA_LAAG, geldigePromos, kortingLabel, promoAfwijzen, vaakGekocht, zoekPromos, type Promo } from './promos'
 import { maakCatalogus } from './tips'
 
 const VANDAAG = '2026-12-22'
@@ -67,13 +68,65 @@ it('leesColruytPromos houdt alleen lopende promoties', () => {
   ])
 })
 
-it('leesColruytPromos kent de korting als de prijs voor de promotie hoger was', () => {
-  const p = (nr: string) => ({
-    LongName: 'BONI melk', commercialArticleNumber: nr, isPriceAvailable: true, inPromo: true,
-    price: { basicPrice: 3, measurementUnit: 'L', measurementUnitPrice: 3 }, promotion: [{ publicationStartDate: '16-12-2026', publicationEndDate: '31-12-2026' }],
+describe('leesColruytPromos met de grootte van de korting', () => {
+  const p = (productId: string, inPromo = true) => ({
+    LongName: 'BONI melk', commercialArticleNumber: `a${productId}`, productId, isPriceAvailable: true, inPromo,
+    price: { basicPrice: 3, measurementUnit: 'L', measurementUnitPrice: 6 }, promotion: [{ publicationStartDate: '16-12-2026', publicationEndDate: '31-12-2026' }],
   })
-  const vroeger = (id: string, begin: string) => (begin === '2026-12-16' ? { 1: 4, 2: 3.05 }[id] : undefined)
-  expect(leesColruytPromos([p('1'), p('2'), p('3')], VANDAAG, vroeger).map((x) => [x.van, x.label])).toEqual([[4, '-25%'], [null, ''], [null, '']])
+  const lees = (benefit: string, thirtyDayAvg = 3, inPromo = true, vorige: Parameters<typeof leesColruytPromos>[3] = []) =>
+    leesColruytPromos([p('1', inPromo)], VANDAAG, [{ productId: 1, benefit, thirtyDayAvg }], vorige)[0]
+
+  it.each([
+    ['20_1_S', '-20%', 2.4, undefined],
+    ['25_2_S', '-25% vanaf 2 stuks', 2.25, 2],
+    ['25_3_S,15_2_S', '-15% vanaf 2, -25% vanaf 3 stuks', 2.55, 2],
+    ['33.34_3_S', '-33% vanaf 3 stuks', 2, 3],
+    ['50_350_G', '-50% vanaf 350 g', 1.5, undefined],
+    ['15_1500_G', '-15% vanaf 1,5 kg', 2.55, undefined],
+  ])('%s', (benefit, label, prijs, aantal) => {
+    expect(lees(benefit)).toMatchObject({ label, prijs, van: 3 })
+    expect(lees(benefit).aantal).toBe(aantal)
+  })
+  it('noemt het gemiddelde als de prijs er duidelijk onder zit', () => {
+    expect(lees('25_2_S', 4).gemiddeld).toBe(4)
+    expect(lees('25_2_S', 3.1).gemiddeld).toBeUndefined()
+  })
+  it('meldt wat veel minder kost dan gewoonlijk, ook zonder promotie', () => {
+    expect(lees('', 4, false)).toMatchObject({ label: EXTRA_LAAG, van: null, gemiddeld: 4, begin: VANDAAG, einde: null })
+    expect(lees('', 3.3, false)).toBeUndefined()
+  })
+  it('onthoudt sinds wanneer iets extra laag geprijsd is, zodat je maar één melding krijgt', () => {
+    expect(lees('', 4, false, [{ id: 'a1', label: EXTRA_LAAG, begin: '2026-12-18' }]).begin).toBe('2026-12-18')
+  })
+})
+
+describe('de folder van Jumbo', () => {
+  const t = (tekst: string, x: number, y: number, breed = 100) => ({ tekst, x, y, breed })
+  const kop = t('Maandag 28 december t/m z ondag 3 januari 2027', 300, 700)
+  const lees = (...stukken: ReturnType<typeof t>[]) => leesJumboFolder([[kop, ...stukken]], ['CRUMBEL'])
+
+  it('vindt de folders en hun periode', () => {
+    const adres = 'https://www.jumbo.com/dam/belgie/2026/folders/Jumbo-BE-Instore-Folder-2026-Week-53.pdf'
+    expect(folderAdressen(`<a href="${adres}">x</a><a href="${adres}">y</a><a href="https://www.jumbo.com/ander.pdf">z</a>`)).toEqual([adres])
+    expect(leesPeriode(kop.tekst)).toEqual({ begin: '2026-12-28', einde: '2027-01-03' })
+    expect(leesPeriode('Maandag 4 t/m zondag 10 mei 2026')).toEqual({ begin: '2026-05-04', einde: '2026-05-10' })
+  })
+  it('leest het prijsvoorbeeld en houdt kolommen uit elkaar', () => {
+    expect(lees(
+      t('Prijsvoorbeeld: Crumbel boterwafel suiker 200 gram', 40, 63, 150), t('Prijsvoorbeeld: Jumbo rooibos 20 stuks', 300, 63, 150),
+      t('€11.97', 40, 53, 17), t('nu €7.98 voor 3', 59, 53, 59), t('- €13.30/kg', 119, 53, 34), t('€3.38 nu €2.54 voor 2 - €1.27/verpakking', 300, 53, 150),
+    )).toMatchObject([
+      { keten: 'Jumbo', merk: 'Crumbel', naam: 'boterwafel suiker 200 gram', prijs: 2.66, van: 3.99, label: '-33% vanaf 3 stuks', aantal: 3, per: { prijs: 13.3, maat: 'kg' }, begin: '2026-12-28' },
+      { merk: 'Jumbo', naam: 'rooibos 20 stuks', prijs: 1.27, van: 1.69, per: { prijs: 0.064, maat: 'stuk' } },
+    ])
+  })
+  it('volgt gecentreerde tekst over meer regels', () => {
+    expect(lees(t('Prijsvoorbeeld: Jumbo mini', 40, 90), t('loempia’s 18 stuks', 60, 80, 50), t('€23.10 nu €11.55 voor 2', 45, 70)))
+      .toMatchObject([{ naam: 'mini loempia’s 18 stuks', label: '-50% vanaf 2 stuks' }])
+  })
+  it('slaat een voorbeeld over dat niet goedkoper is', () => {
+    expect(lees(t('Prijsvoorbeeld: Cheetos 100 gram', 40, 63), t('€3.66 nu €3.99 voor 2 - €18.32/kg', 40, 53))).toEqual([])
+  })
 })
 
 /* ---------- Zoeken ---------- */
@@ -116,6 +169,12 @@ describe('zoekPromos', () => {
   })
   it('verwart smaken en soorten niet', () => {
     expect(zoek([promo('Colruyt', 'COCA-COLA', 'Zero Cherry 1,5L', 0.5), promo('Lidl', 'COCA-COLA', 'Regular 1,5L', 0.5)])).toEqual([])
+  })
+  it('toont een promo vanaf veel stuks enkel bij het artikel zelf', () => {
+    const lidl = (aantal: number) => zoek([promo('Lidl', 'COCA-COLA', 'Zero 1,5L', 0.5, { aantal })])
+    expect(lidl(2)).toHaveLength(1)
+    expect(lidl(12)).toEqual([])
+    expect(zoek([{ ...COLRUYT_COLA, label: '-25% vanaf 12 stuks', aantal: 12 }])).toHaveLength(1)
   })
   it('kijkt alleen naar gekozen winkels en slaat weggehaalde promo’s over', () => {
     expect(zoek([COLRUYT_COLA], ['Aldi'])).toEqual([])

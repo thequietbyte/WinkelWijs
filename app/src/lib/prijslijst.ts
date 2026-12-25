@@ -38,12 +38,12 @@ export interface Prijslijst {
 }
 
 /** Winkels waarvan we een prijslijst hebben. */
-export const MET_PRIJSLIJST: Record<string, string> = { Aldi: 'aldi', Colruyt: 'colruyt', 'Albert Heijn': 'ah' }
+export const MET_PRIJSLIJST: Record<string, string> = { Aldi: 'aldi', Colruyt: 'colruyt', 'Albert Heijn': 'ah', Jumbo: 'jumbo' }
 
 /** Van deze winkels hebben we alleen Nederlandse prijzen. In België kunnen ze hoger of lager zijn, dus ze geven enkel een hint. */
-export const NEDERLANDS = new Set(['Albert Heijn'])
+export const NEDERLANDS = new Set(['Albert Heijn', 'Jumbo'])
 
-/** Foto op de site van de winkel zelf. Van Albert Heijn hebben we er geen. */
+/** Foto op de site van de winkel zelf. Van Albert Heijn en Jumbo hebben we er geen. */
 export function fotoAdres(keten: string, { foto }: Pick<Product, 'foto'>): string | null {
   if (!foto) return null
   if (keten === 'Colruyt') return `https://static.colruytgroup.com/images/200x200/std.lang.all/${foto}.jpg`
@@ -59,6 +59,8 @@ export function productAdres(keten: string, { id }: Pick<Product, 'id'>): string
   if (keten === 'Aldi') return `https://www.aldi.be${id}`
   if (keten === 'Lidl') return `https://www.lidl.be${id}`
   if (keten === 'Albert Heijn') return `https://www.ah.be/producten/product/${id}`
+  // De promoties van Jumbo komen uit de folder: die artikelen hebben geen eigen pagina.
+  if (keten === 'Jumbo' && id.includes('-')) return `https://www.jumbo.com/producten/${id}`
   return null
 }
 

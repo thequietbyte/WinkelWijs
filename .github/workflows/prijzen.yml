@@ -2,11 +2,11 @@ name: Prijzen bijwerken
 
 # Haalt de prijslijsten voor het scherm Besparen op en bewaart ze in app/public/data/prijzen-*.json:
 # Aldi van aldi.be, Colruyt uit de openbare bestanden van github.com/BelgianNoise/colruyt-products-scraper,
-# Albert Heijn (Nederlandse prijzen, enkel als hint) uit github.com/supermarkt/checkjebon.
+# Albert Heijn en Jumbo (Nederlandse prijzen, enkel als hint) uit github.com/supermarkt/checkjebon.
 # Cloudflare Pages deployt die commit daarna automatisch.
 on:
   schedule:
-    # Colruyt elke dag, als het dagbestand er staat (rond 08:30 UTC). De andere twee veranderen minder en lezen we alleen op maandag.
+    # Colruyt elke dag, als het dagbestand er staat (rond 08:30 UTC). De andere veranderen minder en lezen we alleen op maandag.
     - cron: '30 9 * * 0,2-6' # 10:30 Belgische tijd in de winter
     - cron: '30 9 * * 1'
   workflow_dispatch:
@@ -37,9 +37,13 @@ jobs:
         if: github.event.schedule != '30 9 * * 0,2-6'
         run: npm run prijzen aldi
         continue-on-error: true
-      - id: ah # na de andere twee, want die leveren de merknamen
+      - id: ah # na Colruyt en Aldi, want die leveren de merknamen
         if: github.event.schedule != '30 9 * * 0,2-6'
         run: npm run prijzen ah
+        continue-on-error: true
+      - id: jumbo
+        if: github.event.schedule != '30 9 * * 0,2-6'
+        run: npm run prijzen jumbo
         continue-on-error: true
       - name: Commit als er iets veranderd is
         run: |
@@ -54,7 +58,7 @@ jobs:
           git pull --rebase
           git push
       - name: Meld een winkel die niet gelukt is
-        if: steps.colruyt.outcome == 'failure' || steps.aldi.outcome == 'failure' || steps.ah.outcome == 'failure'
+        if: steps.colruyt.outcome == 'failure' || steps.aldi.outcome == 'failure' || steps.ah.outcome == 'failure' || steps.jumbo.outcome == 'failure'
         run: |
-          echo "Colruyt: ${{ steps.colruyt.outcome }}, Aldi: ${{ steps.aldi.outcome }}, Albert Heijn: ${{ steps.ah.outcome }}"
+          echo "Colruyt: ${{ steps.colruyt.outcome }}, Aldi: ${{ steps.aldi.outcome }}, Albert Heijn: ${{ steps.ah.outcome }}, Jumbo: ${{ steps.jumbo.outcome }}"
           exit 1

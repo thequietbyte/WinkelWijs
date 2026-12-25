@@ -15,7 +15,7 @@ const opsomming = new Intl.ListFormat('nl', { type: 'conjunction' })
 const dag = (datum: string) => new Date(`${datum}T12:00:00`).toLocaleDateString('nl-BE', { weekday: 'short', day: 'numeric', month: 'short' })
 const periode = ({ begin, einde }: Promo, vandaag: string) =>
   [begin && begin > vandaag && `vanaf ${dag(begin)}`, einde && `t.e.m. ${dag(einde)}`].filter(Boolean).join(' ')
-const SOORT = { zelfde: 'Zelfde artikel', verpakking: 'Zelfde artikel, andere verpakking', merk: 'Ander merk, goedkoper', type: 'Ander type, goedkoper' }
+const SOORT = { zelfde: 'Zelfde artikel', verpakking: 'Zelfde artikel, andere verpakking', variant: 'Zelfde merk, soort kan verschillen', merk: 'Ander merk, goedkoper', type: 'Ander type, goedkoper' }
 
 function PromoKaart({ tip: { aankoop, promos }, vandaag, weg }: { tip: PromoTip; vandaag: string; weg: (p: Promo) => void }) {
   // Staat het artikel zelf in promotie in de eigen winkel, dan hoeft de naam er geen twee keer.
@@ -32,12 +32,13 @@ function PromoKaart({ tip: { aankoop, promos }, vandaag, weg }: { tip: PromoTip;
               <strong><ProductLink keten={promo.keten} product={promo} naam={productNaam(promo)} /></strong>
               <span className="optieprijs">
                 {promo.label ? (
-                  <small>{euro(promo.prijs)}{promo.van !== null && <> <s aria-label={`in plaats van ${euro(promo.van)}`}>{euro(promo.van)}</s></>}</small>
+                  <small>{euro(promo.prijs)}{promo.aantal && ' per stuk'}{promo.van !== null && <> <s aria-label={`in plaats van ${euro(promo.van)}`}>{euro(promo.van)}</s></>}</small>
                 ) : (
                   <small>Tik voor de korting</small>
                 )}
                 <span className="korting">{promo.label || 'Promo'}</span>
               </span>
+              {promo.gemiddeld && <small>Gemiddeld {euro(promo.gemiddeld)} in de laatste 30 dagen</small>}
               <small>{[periode(promo, vandaag), promo.app && `met de ${promo.app}`].filter(Boolean).join(', ')}</small>
             </span>
             <button className="kaal" aria-label={`${productNaam(promo)} weghalen, past niet`} onClick={() => weg(promo)}>
@@ -108,7 +109,7 @@ export function Promos({ staat: { tips, mislukt, bijgewerkt, weg, wegGehaald, ze
         {folders.length > 0 && (
           <section>
             <h2 className="tussenkop">Zelf bekijken</h2>
-            <p className="sub">De promo’s van deze winkels kunnen we niet lezen.</p>
+            <p className="sub">De promo’s van deze winkels kunnen we niet of maar voor een deel lezen.</p>
             <ul className="lijst folders">
               {folders.map((k) => (
                 <li key={k}>
