@@ -1,4 +1,4 @@
-{"keten":"Colruyt","bijgewerkt":"2026-12-26T08:00:00.000Z","groepen":["","Baby","Bereidingen/Charcuterie/Vis/Veggie","Brood/Ontbijt","Chips/Borrelhapjes","Colruyt-beenhouwerij","Conserven","Diepvries","Dranken","Gezondheid","Groenten en fruit","Huisdieren","Koeken/Chocolade/Snoep","Kruidenierswaren/Droge voeding","Lichaamsverzorging/Parfumerie","Niet-voeding","Onderhoud/Huishouden","Wijn","Zuivel"],"producten":[
+{"keten":"Colruyt","bijgewerkt":"2026-12-27T08:00:00.000Z","groepen":["","Baby","Bereidingen/Charcuterie/Vis/Veggie","Brood/Ontbijt","Chips/Borrelhapjes","Colruyt-beenhouwerij","Conserven","Diepvries","Dranken","Gezondheid","Groenten en fruit","Huisdieren","Koeken/Chocolade/Snoep","Kruidenierswaren/Droge voeding","Lichaamsverzorging/Parfumerie","Niet-voeding","Onderhoud/Huishouden","Wijn","Zuivel"],"producten":[
 ["10001","","bereid boerengehakt varken","",5,9.95,9.95,"kg","89/14/asset-1508914"],
 ["10005","COLRUYT","gedroogde belgische ham 160g","",5,5.73,35.82,"kg","80/58/asset-2708058"],
 ["10006","","vulling voor kalkoen met bosbessen","",5,11.99,11.99,"kg","35/41/asset-1993541"],
@@ -4881,7 +4881,7 @@
 ["24117","CRUMBEL","mini cake chocolade 300g","",12,3.39,11.3,"kg","46/53/asset-4054653"],
 ["2413","GIMBER","Ginger-Herbs Bio 25cl","",8,1.89,7.56,"l","85/38/asset-3308538",24,1.81],
 ["24130","SUZY","Luikse wafels chocolade 8st 8x57,5g","",12,4.15,9.03,"kg","46/68/asset-4094668"],
-["24142","BONI BIO","kokosmeel bio 500g","",0,2.99,5.98,"kg"],
+["24142","BONI BIO","kokosmeel bio 500g","",0,2.99,5.98,"kg","77/03/asset-2387703"],
 ["24143","ALPRO","Greek Style natuur z.s. 400g","",18,2.59,6.48,"kg","37/76/asset-3373776"],
 ["24146","BONI BIO","cornflakes bio 300g","",0,2.21,7.37,"kg","35/54/asset-2453554"],
 ["24160","BONI ECO","allesreiniger 1L","",16,1.59,1.59,"l","50/97/asset-2525097"],
@@ -9281,7 +9281,7 @@
 ["38919","ALWAYS DISCREET","broekje medium 8st","",14,8.59,1.08,"stuk","62/05/asset-3916205"],
 ["38920","ALWAYS DISCREET","broekjes large 7st","",14,8.59,1.23,"stuk","62/06/asset-3916206"],
 ["38921","THE GUTSY CAPTAIN","Kombucha Peach Bio 1L","",8,3.99,3.99,"l","09/74/asset-3920974",6,3.83],
-["38925","BONI","Citroenen 1kg","",10,1.97,1.97,"kg","62/09/asset-3956209",3,1.89],
+["38925","BONI","Citroenen 1kg","",10,1.97,1.97,"kg","62/09/asset-3956209"],
 ["38926","BONI PLAN'T","TexMex Reep. 160g","",2,2.69,16.82,"kg","01/01/asset-4220101"],
 ["38927","PURE VIA","stevia kristalpoeder 250g","",13,7.75,31,"kg","72/82/asset-3207282"],
 ["38930","BOMBAY","London Dry Gin 37,5% 70cl","",8,19.99,28.56,"l","14/11/asset-2791411"],
